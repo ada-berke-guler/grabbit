@@ -1,0 +1,18 @@
+# Sadece aşağıda izin verilenler repoya girer; geri kalan her şey (PRD, yedekler, logo, notlar) yerelde kalır.
+/*
+!/.gitignore
+!/README.md
+!/LICENSE
+!/extension/
+
+# Eklenti paketleme anahtarları ve paketler asla yüklenmesin
+*.pem
+*.crx
+*.zip
+
+# İşletim sistemi / editör çöpleri
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

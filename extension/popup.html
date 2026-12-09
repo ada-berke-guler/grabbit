@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <title>Grabbit</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="top">
+    <img src="icons/icon48.png" class="mark" alt="" width="28" height="28">
+    <span class="word">grabbit</span>
+    <span class="pill" id="kind" hidden></span>
+    <button id="cartBtn" class="cartbtn" type="button" hidden>
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="10" cy="20" r="1.4" fill="currentColor"/><circle cx="17" cy="20" r="1.4" fill="currentColor"/></svg>
+      <span id="cartBtnText">0</span>
+    </button>
+  </header>
+
+  <main>
+    <div id="message" class="message" hidden></div>
+
+    <section id="post" hidden>
+      <div class="meta">
+        <div class="who">
+          <div class="user" id="user"></div>
+          <div class="sub" id="sub"></div>
+        </div>
+        <div class="links">
+          <button id="clearCart" class="link danger" type="button" hidden>Sepeti boşalt</button>
+          <button id="selectAll" class="link" type="button">Tümünü seç</button>
+        </div>
+      </div>
+      <ul id="grid" class="grid"></ul>
+    </section>
+  </main>
+
+  <footer id="footer" hidden>
+    <div class="opts">
+      <label class="switch">
+        <input type="checkbox" id="rename" role="switch">
+        <span class="track" aria-hidden="true"><span class="thumb"></span></span>
+        <span>Yeniden adlandır</span>
+      </label>
+      <label class="switch" id="captionOpt">
+        <input type="checkbox" id="caption" role="switch">
+        <span class="track" aria-hidden="true"><span class="thumb"></span></span>
+        <span>Açıklamayı kaydet</span>
+      </label>
+      <label class="switch" title="Postların üstüne + butonu ve sağ alta sepet butonu ekler">
+        <input type="checkbox" id="cartMode" role="switch">
+        <span class="track" aria-hidden="true"><span class="thumb"></span></span>
+        <span>Sepet modu</span>
+      </label>
+    </div>
+
+    <div class="field" id="nameRow" hidden>
+      <label for="baseName">Dosya adı</label>
+      <input id="baseName" type="text" maxlength="120" spellcheck="false" autocomplete="off">
+    </div>
+
+    <div class="field">
+      <label for="dest">Kayıt yeri</label>
+      <div class="row">
+        <select id="dest"></select>
+        <button id="removeFolder" class="icon" type="button" title="Bu klasörü listeden kaldır" aria-label="Klasörü listeden kaldır" hidden>
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="row" id="newFolderRow" hidden>
+      <input id="newFolder" type="text" placeholder="Klasör adı, ör. Self Improvement" maxlength="120" spellcheck="false" autocomplete="off">
+      <button id="addFolder" class="secondary" type="button">Ekle</button>
+    </div>
+
+    <div class="summary">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+      <div class="summary-text">
+        <div class="path" id="path"></div>
+        <div class="files" id="preview"></div>
+      </div>
+    </div>
+
+    <div class="btnrow">
+      <button id="download" class="primary" type="button">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span id="downloadText">İndir</span>
+      </button>
+      <button id="addCart" class="secondary" type="button" hidden>Sepete ekle</button>
+    </div>
+    <div class="status" id="status" role="status"></div>
+  </footer>
+
+  <script src="popup.js"></script>
+</body>
+</html>
