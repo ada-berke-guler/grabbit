@@ -153,7 +153,7 @@ function updatePreview() {
     const names = [...new Set(groups.map((g) => g.folder))];
     where = names.length > 1 ? `<kullanıcı adı> (${names.length} klasör)` : names[0] || (target === USER_KEY ? "<kullanıcı adı>" : target);
   }
-  $("#path").textContent = `İndirilenler / InstaSaved / ${where}`;
+  $("#path").textContent = `İndirilenler / Grabbit / ${where}`;
 
   const pv = $("#preview");
   if (!groups.length) {
@@ -458,7 +458,7 @@ async function startDownload() {
     cart = cart.filter((p) => !done.has(p.shortcode));
     saveCart();
     if (!errors.length && !cart.length) {
-      return showMessage("Sepet indirildi", `${ok} dosya InstaSaved altına kaydedildi (${used.size} klasör).`);
+      return showMessage("Sepet indirildi", `${ok} dosya Grabbit altına kaydedildi (${used.size} klasör).`);
     }
     if (cart.length) {
       selected = cart.map(() => true);
@@ -472,7 +472,7 @@ async function startDownload() {
     const hint = mode === "cart" ? "\nBağlantının süresi dolmuş olabilir: postu tekrar açıp sepete yeniden ekle." : "";
     setStatus(`${ok} dosya indirildi, ${errors.length} hata:\n${errors.join("\n")}${hint}`, "err");
   } else {
-    setStatus(used.size > 1 ? `${ok} dosya InstaSaved altında ${used.size} klasöre kaydedildi.` : `${ok} dosya InstaSaved/${[...used][0] || groups[0].folder} klasörüne kaydedildi.`, "ok");
+    setStatus(used.size > 1 ? `${ok} dosya Grabbit altında ${used.size} klasöre kaydedildi.` : `${ok} dosya Grabbit/${[...used][0] || groups[0].folder} klasörüne kaydedildi.`, "ok");
   }
   updateFooter();
 }

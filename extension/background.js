@@ -1,5 +1,5 @@
-// İndirmeleri sırayla başlatır, sonra hepsinin bitmesini bekler: İndirilenler/InstaSaved/<klasör>/<dosya adı>
-const ROOT = "InstaSaved";
+// İndirmeleri sırayla başlatır, sonra hepsinin bitmesini bekler: İndirilenler/Grabbit/<klasör>/<dosya adı>
+const ROOT = "Grabbit";
 const ALLOWED_HOST = /(^|\.)(cdninstagram\.com|fbcdn\.net)$/i;
 const GAP_MS = 400;
 const MAX_CAPTION = 100_000;

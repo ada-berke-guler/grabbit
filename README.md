@@ -25,7 +25,7 @@ Güncellemek için: yeni sürümü indirip aynı klasörün üzerine çıkar, so
 - Instagram'da bir post/reel, story, highlight ya da profil aç.
 - Eklenti ikonuna tıkla, `Alt+Shift+S`'ye bas ya da postun sağ üst köşesindeki **⬇** butonunu kullan.
 - İstediğin medyaları seç → **İndir**.
-- Dosyalar `İndirilenler/InstaSaved/<kullanıcı adı>/` içine iner. Listeden kendi klasörünü de oluşturup seçebilirsin.
+- Dosyalar `İndirilenler/Grabbit/<kullanıcı adı>/` içine iner. Listeden kendi klasörünü de oluşturup seçebilirsin.
 - **Sepet modu:** postların üstüne **+** butonu gelir; kaydırırken postları ekle, sonra hepsini tek seferde indir.
 - **Yeniden adlandır** ve **Açıklamayı kaydet** (`.txt`) seçenekleri popup'tadır.
 
@@ -56,7 +56,7 @@ To update: download the new version, extract it over the same folder, then press
 - Open a post/reel, story, highlight or profile on Instagram.
 - Click the extension icon, press `Alt+Shift+S`, or use the **⬇** button in the top-right corner of a post.
 - Select the media you want → **İndir** (Download).
-- Files are saved to `Downloads/InstaSaved/<username>/`. You can also create and pick your own folders.
+- Files are saved to `Downloads/Grabbit/<username>/`. You can also create and pick your own folders.
 - **Cart mode:** adds a **+** button to posts; collect posts while scrolling, then download them all at once.
 - **Rename** and **Save caption** (`.txt`) options are in the popup.
 

@@ -17,7 +17,7 @@ Instagram ile bağlantılı değildir. Kişisel kullanım içindir.
 - **Sepet modu** (isteğe bağlı, popup'taki anahtar): postların üstüne bir **+** butonu ve sağ alta sayaçlı bir sepet butonu gelir. Kaydırırken + ile postları ekle, sonra sepet butonuyla hepsini tek seferde indir. Başarıyla inen postlar sepetten çıkar. Instagram'ın medya linkleri bir süre sonra geçersiz olur, bu yüzden sepeti çok bekletme.
 - İndirmek istediğin medyaları seç → **İndir**.
 - **Yeniden adlandır** açıksa tek bir "Dosya adı" kutusu çıkar. Seçili medyaların ilki `ad`, sonrakiler `ad_2`, `ad_3`… olur. Kapalıysa ya da kutu boşsa ad `kullanıcıadı_shortcode_sıra` olur.
-- **Kayıt yeri:** varsayılan `İndirilenler/InstaSaved/<kullanıcı adı>/`. Listeden kendi klasörünü seçersen (ör. `Self Improvement`) dosyalar doğrudan `İndirilenler/InstaSaved/Self Improvement/` içine iner. "+ Yeni klasör…" ile klasör eklenir; son seçim hatırlanır.
+- **Kayıt yeri:** varsayılan `İndirilenler/Grabbit/<kullanıcı adı>/`. Listeden kendi klasörünü seçersen (ör. `Self Improvement`) dosyalar doğrudan `İndirilenler/Grabbit/Self Improvement/` içine iner. "+ Yeni klasör…" ile klasör eklenir; son seçim hatırlanır.
 
 ## Nasıl çalışır
 Eklenti Instagram'a kendisi istek atmaz. Sayfanın zaten yüklediği post verisini okur ve dosyayı doğrudan Instagram'ın CDN'inden indirir.
