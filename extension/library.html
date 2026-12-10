@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Grabbit · Saved library</title>
+  <link rel="icon" href="icons/icon32.png">
+  <link rel="stylesheet" href="library.css">
+</head>
+<body>
+  <header class="top">
+    <img src="icons/icon48.png" class="mark" alt="" width="30" height="30">
+    <span class="word">grabbit</span>
+    <span class="title">Saved library</span>
+    <input id="q" type="search" placeholder="Search username, #tag or caption" spellcheck="false" autocomplete="off">
+    <select id="status" aria-label="Status">
+      <option value="all">All</option>
+      <option value="saved">Still saved</option>
+      <option value="unsaved">Unsaved on Instagram</option>
+    </select>
+    <select id="sort" aria-label="Sort">
+      <option value="added-desc">Added: newest</option>
+      <option value="added-asc">Added: oldest</option>
+      <option value="taken-desc">Post date: newest</option>
+      <option value="taken-asc">Post date: oldest</option>
+      <option value="user">Username A–Z</option>
+    </select>
+  </header>
+
+  <div class="layout">
+    <aside>
+      <div class="side-h">Accounts</div>
+      <ul id="users" class="list"></ul>
+      <div class="side-h" id="tagsHead" hidden>Tags</div>
+      <ul id="tags" class="list"></ul>
+      <div class="side-h" id="colsHead" hidden>Collections</div>
+      <ul id="cols" class="list"></ul>
+    </aside>
+
+    <main>
+      <div class="bar">
+        <div id="count" class="count"></div>
+        <button id="removeUnsaved" class="danger" type="button" hidden></button>
+      </div>
+      <div id="empty" class="empty" hidden>
+        <strong>Your library is empty</strong>
+        Open Instagram → your profile → Saved → a collection (e.g. All posts). A Grabbit panel appears at the top right;
+        click <b>Save to Grabbit</b> to add the posts on screen. Scroll and repeat.
+      </div>
+      <ul id="grid" class="grid"></ul>
+    </main>
+  </div>
+
+  <datalist id="tagList"></datalist>
+  <script src="lib-db.js"></script>
+  <script src="library.js"></script>
+</body>
+</html>

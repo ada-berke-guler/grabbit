@@ -1,4 +1,7 @@
 // İndirmeleri sırayla başlatır, sonra hepsinin bitmesini bekler: İndirilenler/Grabbit/<klasör>/<dosya adı>
+// Ayrıca kaydedilenler kütüphanesini (lib-db.js) yönetir. Instagram'a istek atmaz; sadece
+// kütüphaneye eklenen gönderinin küçük resmini CDN'den bir kez alıp küçültür.
+importScripts("lib-db.js");
 const ROOT = "Grabbit";
 const ALLOWED_HOST = /(^|\.)(cdninstagram\.com|fbcdn\.net)$/i;
 const GAP_MS = 400;
@@ -133,8 +136,126 @@ async function openFor(tab, msg) {
   }
 }
 
+// ---------- Kaydedilenler kütüphanesi ----------
+const SC_OK = /^[A-Za-z0-9_-]{5,64}$/;
+const ID_OK = /^\d{3,30}$/;
+const str = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
+
+// Küçük resmi CDN'den bir kez al, 360px'e küçült, Blob olarak sakla (CDN linkleri zamanla bozulur).
+async function makeThumb(url) {
+  try {
+    const u = new URL(url);
+    if (u.protocol !== "https:" || !ALLOWED_HOST.test(u.hostname)) return null;
+    const r = await fetch(u.href, { credentials: "omit" });
+    if (!r.ok) return null;
+    const bmp = await createImageBitmap(await r.blob());
+    const k = Math.min(1, 360 / Math.max(bmp.width, bmp.height));
+    const w = Math.max(1, Math.round(bmp.width * k));
+    const h = Math.max(1, Math.round(bmp.height * k));
+    const c = new OffscreenCanvas(w, h);
+    c.getContext("2d").drawImage(bmp, 0, 0, w, h);
+    bmp.close();
+    return await c.convertToBlob({ type: "image/jpeg", quality: 0.82 });
+  } catch {
+    return null;
+  }
+}
+
+const bump = () => chrome.storage.local.set({ libRev: Date.now() }).catch(() => {});
+
+async function libAdd(entries) {
+  const list = (Array.isArray(entries) ? entries : []).filter((e) => e && SC_OK.test(e.shortcode)).slice(0, 60);
+  const thumbs = new Map();
+  for (const e of list) {
+    const old = await GrabbitDB.get(e.shortcode);
+    if (!old || !old.thumb) thumbs.set(e.shortcode, await makeThumb(e.thumbUrl));
+  }
+  const now = Date.now();
+  const byCode = new Map(list.map((e) => [e.shortcode, e]));
+  let added = 0;
+  await GrabbitDB.modify([...byCode.keys()], (old, sc) => {
+    const e = byCode.get(sc);
+    if (!old) added++;
+    const username = e.username && e.username !== "unknown" ? str(e.username, 64) : (old && old.username) || "unknown";
+    const cols = new Set((old && old.collections) || []);
+    if (e.collection) cols.add(str(e.collection, 80));
+    return {
+      shortcode: sc,
+      link: `https://www.instagram.com/p/${sc}/`,
+      username,
+      mediaId: ID_OK.test(e.mediaId || "") ? e.mediaId : (old && old.mediaId) || "",
+      takenAt: Number(e.takenAt) || (old && old.takenAt) || null,
+      caption: str(e.caption, 2000) || (old && old.caption) || "",
+      type: ["image", "video", "carousel"].includes(e.type) ? e.type : (old && old.type) || "image",
+      count: Math.max(1, Math.min(20, Number(e.count) || 1)),
+      collections: [...cols],
+      tags: (old && old.tags) || [],
+      thumb: (old && old.thumb) || thumbs.get(sc) || null,
+      addedAt: (old && old.addedAt) || now,
+      status: "saved",
+      statusAt: now,
+    };
+  });
+  bump();
+  return { ok: true, added, updated: list.length - added };
+}
+
+// Kayıt/kayıttan çıkarma olayı (kullanıcı Instagram'da düğmeye bastı) ya da
+// sayfanın yüklediği veride görülen "kaydedildi mi" bilgisi.
+async function libStatus(list) {
+  const items = (Array.isArray(list) ? list : []).slice(0, 500);
+  const byCode = new Map();
+  for (const it of items) {
+    if (!it || typeof it.saved !== "boolean") continue;
+    let sc = SC_OK.test(it.shortcode || "") ? it.shortcode : null;
+    if (!sc && ID_OK.test(it.mediaId || "")) {
+      const rec = await GrabbitDB.byMediaId(it.mediaId);
+      sc = rec ? rec.shortcode : null;
+    }
+    if (sc) byCode.set(sc, it);
+  }
+  if (!byCode.size) return { ok: true, changed: 0 };
+  const now = Date.now();
+  const changed = await GrabbitDB.modify([...byCode.keys()], (old, sc) => {
+    if (!old) return null;
+    const it = byCode.get(sc);
+    const status = it.saved ? "saved" : "unsaved";
+    const fillUser = old.username === "unknown" && it.username && it.username !== "unknown";
+    const fillId = !old.mediaId && ID_OK.test(it.mediaId || "");
+    if (old.status === status && !fillUser && !fillId) return null;
+    return {
+      ...old,
+      status,
+      statusAt: old.status === status ? old.statusAt : now,
+      username: fillUser ? str(it.username, 64) : old.username,
+      mediaId: fillId ? it.mediaId : old.mediaId,
+    };
+  });
+  if (changed) bump();
+  return { ok: true, changed };
+}
+
+const LIB = {
+  "grabbit:libKeys": () => GrabbitDB.keys().then((keys) => ({ ok: true, keys })),
+  "grabbit:libAdd": (msg) => libAdd(msg.entries),
+  "grabbit:libStatus": (msg) => libStatus(msg.list),
+  "grabbit:getZoom": (_msg, sender) =>
+    sender.tab ? chrome.tabs.getZoom(sender.tab.id).then((zoom) => ({ ok: true, zoom })) : Promise.resolve({ ok: false }),
+  "grabbit:openLibrary": () => chrome.tabs.create({ url: chrome.runtime.getURL("library.html") }).then(() => ({ ok: true })),
+};
+
+// Sayfa yakınlaştırması değişince kaydedilenler paneline bildir (panel boyutunu sabit tutar).
+chrome.tabs.onZoomChange.addListener(({ tabId, newZoomFactor }) => {
+  chrome.tabs.sendMessage(tabId, { type: "grabbit:zoom", zoom: newZoomFactor }).catch(() => {});
+});
+
 chrome.runtime.onMessage.addListener((msg, sender, send) => {
   if (!msg) return;
+  if (LIB[msg.type]) {
+    if (sender.id !== chrome.runtime.id) return;
+    LIB[msg.type](msg, sender).then(send, (e) => send({ ok: false, error: errText(e) }));
+    return true;
+  }
   if (msg.type === "grabbit:open") {
     if (sender.id !== chrome.runtime.id || !sender.tab) return;
     openFor(sender.tab, msg).then(send, (e) => send({ ok: false, error: errText(e) }));

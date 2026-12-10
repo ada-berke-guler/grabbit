@@ -20,7 +20,16 @@ Not affiliated with Instagram. For personal use.
 - When **Rename** is on, a single "File name" box appears. The first selected media becomes `name`, the rest `name_2`, `name_3`… When it's off or the box is empty, the name is `username_shortcode_index`.
 - **Save to:** defaults to `Downloads/Grabbit/<username>/`. If you pick your own folder from the list (e.g. `Self Improvement`), files go straight into `Downloads/Grabbit/Self Improvement/`. Add folders with "+ New folder…"; the last choice is remembered.
 
+## Saved library
+- Turn on **Saved panel** in the popup (next to Rename, Cart mode…). It's off by default.
+- Open your profile → **Saved** → a collection (e.g. *All posts*). A small Grabbit panel appears at the top right. Only you see it. Turn the switch off to hide it; your library is kept.
+- The panel shows the posts currently on screen; ✓ means a post is already in Grabbit. Click **Save N to Grabbit** to add them, then scroll and repeat. Use **–** to minimize the panel.
+- **Library** (button in the popup, or "Open library" in the panel) lists every post you added: filter by account or collection, search captions, sort. Click a card to open the post on Instagram in a new window (Ctrl+click opens a new tab).
+- **Tags:** hover a card and click the 🏷 button, type a tag (e.g. `self improvement`) and press Enter. Previously used tags are suggested. Click a tag on a card or under **Tags** in the sidebar to see every post with that tag; the search box also matches tags. Open the editor again to remove a tag with ×. Tags stay when you save the same post again.
+- Grabbit stores the link, username, type, caption and a small preview image on this computer. Media links expire, so download from the post itself.
+- **Unsave detection without full scrolling:** when you remove a post from your saved posts on Instagram (in this browser), Grabbit sees that action and marks the post **Unsaved**. If you unsaved it somewhere else (e.g. on your phone), it gets marked the next time Grabbit sees that post's data. Grabbit never deletes anything on its own; **Remove N unsaved from Grabbit** clears them when you want.
+
 ## How it works
-The extension never sends its own requests to Instagram. It reads the post data the page has already loaded and downloads the file directly from Instagram's CDN.
+The extension never sends its own requests to Instagram. It reads the post data the page has already loaded and downloads the file directly from Instagram's CDN. For the library it fetches one small preview image per added post from the CDN; it never scrolls, saves or unsaves anything on Instagram.
 
 Note: if "Ask where to save each file before downloading" is on in Chrome's download settings, a dialog appears for every file; it should be off.

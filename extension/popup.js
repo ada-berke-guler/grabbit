@@ -8,6 +8,7 @@ let renameOn = false;
 let captionOn = false;
 let cartOn = false;
 let coverOn = false;
+let savedPanelOn = false;
 
 const PROTOCOL = 4; // content.js ile aynı olmalı.
 const USER_KEY = "__user__";
@@ -560,6 +561,16 @@ function bindControls() {
     if (set || mode === "cart") updateFooter();
   });
 
+  const panelToggle = $("#savedPanel");
+  panelToggle.checked = savedPanelOn;
+  panelToggle.addEventListener("change", () => {
+    savedPanelOn = panelToggle.checked;
+    const patch = { savedPanelOn };
+    if (savedPanelOn) patch.savedPanelMin = false;
+    chrome.storage.local.set(patch).catch(() => {});
+    setStatus(savedPanelOn ? "Saved panel on: open your Instagram Saved posts; the panel appears at the top right." : "Saved panel off. Your library was kept.");
+  });
+
   const cartToggle = $("#cartMode");
   cartToggle.checked = cartOn;
   cartToggle.addEventListener("change", () => {
@@ -606,6 +617,9 @@ function bindControls() {
   $("#addCart").addEventListener("click", toggleCartCurrent);
   $("#coverBtn").addEventListener("click", downloadCover);
 
+  $("#libBtn").addEventListener("click", () => {
+    chrome.tabs.create({ url: chrome.runtime.getURL("library.html") }).then(() => window.close(), () => {});
+  });
   $("#cartBtn").addEventListener("click", () => {
     mode = mode === "cart" && set ? "set" : "cart";
     showView();
@@ -620,11 +634,12 @@ function bindControls() {
 
 async function init() {
   try {
-    const st = await chrome.storage.local.get({ rename: false, caption: false, cartOn: false, coverOn: false, cart: [], folders: [], lastTarget: USER_KEY });
+    const st = await chrome.storage.local.get({ rename: false, caption: false, cartOn: false, coverOn: false, savedPanelOn: false, cart: [], folders: [], lastTarget: USER_KEY });
     renameOn = !!st.rename;
     captionOn = !!st.caption;
     cartOn = !!st.cartOn;
     coverOn = !!st.coverOn;
+    savedPanelOn = !!st.savedPanelOn;
     cart = Array.isArray(st.cart) ? st.cart.filter(validEntry) : [];
     folders = Array.isArray(st.folders) ? st.folders.filter((f) => typeof f === "string" && f) : [];
     target = typeof st.lastTarget === "string" ? st.lastTarget : USER_KEY;

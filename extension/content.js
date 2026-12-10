@@ -3,6 +3,7 @@
 // Hiçbir ağ isteği yapmaz.
 (() => {
   const TAG = "__grabbit_resp";
+  const SAVE_TAG = "__grabbit_save";
   const PROTOCOL = 4; // popup.js ile aynı olmalı; mesaj biçimi değişince artır.
   const MAX = 300;
   const posts = new Map(); // shortcode -> post
@@ -98,6 +99,8 @@
     const user = n.user || n.owner || {};
     return {
       shortcode: n.code,
+      mediaId: mediaId(n),
+      saved: typeof n.has_viewer_saved === "boolean" ? n.has_viewer_saved : undefined,
       username: user.username || "unknown",
       takenAt: n.taken_at || null,
       caption: (n.caption && n.caption.text) || "",
@@ -126,7 +129,11 @@
     const owner = n.owner || {};
     const capEdges = n.edge_media_to_caption && n.edge_media_to_caption.edges;
     const caption = (Array.isArray(capEdges) && capEdges[0] && capEdges[0].node && capEdges[0].node.text) || "";
-    return { shortcode: n.shortcode, username: owner.username || "unknown", takenAt: n.taken_at_timestamp || null, caption, items };
+    return {
+      shortcode: n.shortcode,
+      mediaId: String(n.id || ""),
+      saved: typeof n.viewer_has_saved === "boolean" ? n.viewer_has_saved : undefined,
+      username: owner.username || "unknown", takenAt: n.taken_at_timestamp || null, caption, items };
   }
 
   // ---------- Story / highlight ----------
@@ -185,17 +192,48 @@
   // ---------- Post hafızası ----------
   const score = (p) => p.items.length * 10 + p.items.filter((i) => i.type === "video").length;
 
+  // Kütüphanedeki gönderilerin "hâlâ kayıtlı mı" bilgisini arka plana toplu bildir.
+  // (Sadece sayfanın zaten yüklediği veriden; liste baştan sona kaydırılmak zorunda değil.)
+  const sentSaved = new Map(); // shortcode -> son bildirilen saved
+  let statusQueue = [];
+  let statusTimer = 0;
+
+  function sendStatus(list) {
+    try {
+      if (!chrome.runtime.id) return;
+      chrome.runtime.sendMessage({ type: "grabbit:libStatus", list }).catch(() => {});
+    } catch {}
+  }
+
+  function queueStatus(p) {
+    if (typeof p.saved !== "boolean" || sentSaved.get(p.shortcode) === p.saved) return;
+    sentSaved.set(p.shortcode, p.saved);
+    statusQueue.push({ shortcode: p.shortcode, mediaId: p.mediaId, saved: p.saved, username: p.username });
+    if (statusTimer) return;
+    statusTimer = setTimeout(() => {
+      statusTimer = 0;
+      const list = statusQueue;
+      statusQueue = [];
+      sendStatus(list);
+    }, 1500);
+  }
+
   function storePost(p) {
     if (!p || !p.shortcode) return;
+    queueStatus(p);
     const old = posts.get(p.shortcode);
     if (old && score(old) > score(p)) {
       if (old.username === "unknown" && p.username !== "unknown") old.username = p.username;
+      if (typeof p.saved === "boolean") old.saved = p.saved;
+      if (!old.mediaId && p.mediaId) old.mediaId = p.mediaId;
       if (!old.caption && p.caption) old.caption = p.caption;
       return;
     }
     if (old) {
       if (p.username === "unknown" && old.username !== "unknown") p.username = old.username;
       if (!p.caption && old.caption) p.caption = old.caption;
+      if (typeof p.saved !== "boolean") p.saved = old.saved;
+      if (!p.mediaId) p.mediaId = old.mediaId;
     }
     remember(posts, p.shortcode, p);
   }
@@ -314,6 +352,7 @@
     kind: "post",
     key: p.shortcode,
     shortcode: p.shortcode,
+    mediaId: p.mediaId || "",
     username: p.username,
     takenAt: p.takenAt,
     caption: p.caption || "",
@@ -357,7 +396,24 @@
 
   // ---------- Dinleyiciler ----------
   window.addEventListener("message", (e) => {
-    if (e.source !== window || !e.data || e.data[TAG] !== true) return;
+    if (e.source !== window || !e.data) return;
+    if (e.data[SAVE_TAG] === true) {
+      const id = String(e.data.mediaId || "");
+      if (!/^\d{3,30}$/.test(id)) return;
+      const saved = !!e.data.saved;
+      let shortcode = null;
+      for (const p of posts.values()) {
+        if (p.mediaId === id) {
+          p.saved = saved;
+          shortcode = p.shortcode;
+          sentSaved.set(shortcode, saved);
+          break;
+        }
+      }
+      sendStatus([{ shortcode, mediaId: id, saved }]);
+      return;
+    }
+    if (e.data[TAG] !== true) return;
     ingest(e.data.text);
   });
 
@@ -375,6 +431,7 @@
   self.grabbitCore = {
     route,
     articleShortcode,
+    linkShortcode,
     postSetFor(sc) {
       scanScripts();
       const p = posts.get(sc);

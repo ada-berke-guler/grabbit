@@ -10,6 +10,10 @@
     <img src="icons/icon48.png" class="mark" alt="" width="28" height="28">
     <span class="word">grabbit</span>
     <span class="pill" id="kind" hidden></span>
+    <button id="libBtn" class="cartbtn" type="button" title="Open your saved library">
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+      <span>Library</span>
+    </button>
     <button id="cartBtn" class="cartbtn" type="button" hidden>
       <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="10" cy="20" r="1.4" fill="currentColor"/><circle cx="17" cy="20" r="1.4" fill="currentColor"/></svg>
       <span id="cartBtnText">0</span>
@@ -50,6 +54,11 @@
         <input type="checkbox" id="cover" role="switch">
         <span class="track" aria-hidden="true"><span class="thumb"></span></span>
         <span>Cover button</span>
+      </label>
+      <label class="switch" title="On your Instagram Saved pages, shows a panel at the top right for adding the posts on screen to your Grabbit library">
+        <input type="checkbox" id="savedPanel" role="switch">
+        <span class="track" aria-hidden="true"><span class="thumb"></span></span>
+        <span>Saved panel</span>
       </label>
       <label class="switch" title="Adds a + button on posts and a cart button at the bottom right">
         <input type="checkbox" id="cartMode" role="switch">

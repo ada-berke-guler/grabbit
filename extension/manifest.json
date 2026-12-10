@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "Grabbit",
-  "version": "0.5.1",
+  "version": "0.7.0",
   "description": "Downloads media from the open post using data the page has already loaded. Not affiliated with Instagram.",
-  "permissions": ["downloads", "storage"],
+  "permissions": ["downloads", "storage", "unlimitedStorage"],
   "host_permissions": [
     "https://www.instagram.com/*",
     "https://*.cdninstagram.com/*",
@@ -15,7 +15,7 @@
   "content_scripts": [
     {
       "matches": ["https://www.instagram.com/*"],
-      "js": ["content.js", "overlay.js"],
+      "js": ["content.js", "overlay.js", "saved.js"],
       "run_at": "document_start"
     },
     {
