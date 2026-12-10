@@ -1,25 +1,26 @@
-# Grabbit (Chrome eklentisi)
+# Grabbit (Chrome extension)
 
-Instagram ile bağlantılı değildir. Kişisel kullanım içindir.
+Not affiliated with Instagram. For personal use.
 
-## Kurulum
-1. Chrome'da `chrome://extensions` aç.
-2. Sağ üstten **Geliştirici modu**nu aç.
-3. **Paketlenmemiş öğe yükle** → bu `extension` klasörünü seç.
-4. Açık olan Instagram sekmelerini bir kez yenile.
+## Installation
+1. Open `chrome://extensions` in Chrome.
+2. Turn on **Developer mode** in the top right.
+3. **Load unpacked** → select this `extension` folder.
+4. Refresh any open Instagram tabs once.
 
-## Kullanım
-- Bir post/reel, story, highlight ya da profil aç (ana akıştaysan postu ekranın ortasına getir).
-  - Story/highlight: o setteki tüm öğeler listelenir, şu an açık olan "Açık" etiketiyle işaretlenir.
-  - Profil sayfası: profil fotoğrafı en yüksek çözünürlükte.
-- **Açıklamayı kaydet** (sadece postlarda): medyanın yanına açıklama, kullanıcı adı, tarih ve linki içeren bir `.txt` bırakır.
-- Eklenti ikonuna tıkla, `Alt+Shift+S`'ye bas ya da postun sağ üst köşesindeki **⬇** butonuna tıkla (pencere doğrudan o post için açılır).
-- **Sepet modu** (isteğe bağlı, popup'taki anahtar): postların üstüne bir **+** butonu ve sağ alta sayaçlı bir sepet butonu gelir. Kaydırırken + ile postları ekle, sonra sepet butonuyla hepsini tek seferde indir. Başarıyla inen postlar sepetten çıkar. Instagram'ın medya linkleri bir süre sonra geçersiz olur, bu yüzden sepeti çok bekletme.
-- İndirmek istediğin medyaları seç → **İndir**.
-- **Yeniden adlandır** açıksa tek bir "Dosya adı" kutusu çıkar. Seçili medyaların ilki `ad`, sonrakiler `ad_2`, `ad_3`… olur. Kapalıysa ya da kutu boşsa ad `kullanıcıadı_shortcode_sıra` olur.
-- **Kayıt yeri:** varsayılan `İndirilenler/Grabbit/<kullanıcı adı>/`. Listeden kendi klasörünü seçersen (ör. `Self Improvement`) dosyalar doğrudan `İndirilenler/Grabbit/Self Improvement/` içine iner. "+ Yeni klasör…" ile klasör eklenir; son seçim hatırlanır.
+## Usage
+- Open a post/reel, story, highlight or profile (in the feed, scroll the post to the middle of the screen).
+  - Story/highlight: every item in that set is listed; the one currently open is marked "Open".
+  - Profile page: the profile picture at the highest resolution.
+- Click the extension icon, press `Alt+Shift+S`, or click the **⬇** button in the top right corner of the post (the popup opens directly for that post).
+- Select the media you want → **Download**.
+- **Save caption** (posts only): saves a `.txt` next to the media with the caption, username, date and link.
+- **Cover button** (optional): on reels/video posts, a **Download cover** button appears that downloads only the cover image (not the video) at the highest quality the page has loaded. File name: `<name>_cover.jpg`.
+- **Cart mode** (optional switch in the popup): a **+** button appears on posts and a cart button with a counter at the bottom right. Add posts with + while scrolling, then download them all at once from the cart. Posts that download successfully are removed from the cart. Instagram's media links expire after a while, so don't leave the cart waiting too long.
+- When **Rename** is on, a single "File name" box appears. The first selected media becomes `name`, the rest `name_2`, `name_3`… When it's off or the box is empty, the name is `username_shortcode_index`.
+- **Save to:** defaults to `Downloads/Grabbit/<username>/`. If you pick your own folder from the list (e.g. `Self Improvement`), files go straight into `Downloads/Grabbit/Self Improvement/`. Add folders with "+ New folder…"; the last choice is remembered.
 
-## Nasıl çalışır
-Eklenti Instagram'a kendisi istek atmaz. Sayfanın zaten yüklediği post verisini okur ve dosyayı doğrudan Instagram'ın CDN'inden indirir.
+## How it works
+The extension never sends its own requests to Instagram. It reads the post data the page has already loaded and downloads the file directly from Instagram's CDN.
 
-Not: Chrome'un indirme ayarında "Her dosyanın nereye kaydedileceğini sor" açıksa her dosya için pencere çıkar; kapalı olmalı.
+Note: if "Ask where to save each file before downloading" is on in Chrome's download settings, a dialog appears for every file; it should be off.

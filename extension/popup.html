@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="tr">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <title>Grabbit</title>
@@ -26,8 +26,8 @@
           <div class="sub" id="sub"></div>
         </div>
         <div class="links">
-          <button id="clearCart" class="link danger" type="button" hidden>Sepeti boşalt</button>
-          <button id="selectAll" class="link" type="button">Tümünü seç</button>
+          <button id="clearCart" class="link danger" type="button" hidden>Clear cart</button>
+          <button id="selectAll" class="link" type="button">Select all</button>
         </div>
       </div>
       <ul id="grid" class="grid"></ul>
@@ -39,38 +39,43 @@
       <label class="switch">
         <input type="checkbox" id="rename" role="switch">
         <span class="track" aria-hidden="true"><span class="thumb"></span></span>
-        <span>Yeniden adlandır</span>
+        <span>Rename</span>
       </label>
       <label class="switch" id="captionOpt">
         <input type="checkbox" id="caption" role="switch">
         <span class="track" aria-hidden="true"><span class="thumb"></span></span>
-        <span>Açıklamayı kaydet</span>
+        <span>Save caption</span>
       </label>
-      <label class="switch" title="Postların üstüne + butonu ve sağ alta sepet butonu ekler">
+      <label class="switch" title="Adds a button that downloads only the cover image of reels/video posts, at the highest quality">
+        <input type="checkbox" id="cover" role="switch">
+        <span class="track" aria-hidden="true"><span class="thumb"></span></span>
+        <span>Cover button</span>
+      </label>
+      <label class="switch" title="Adds a + button on posts and a cart button at the bottom right">
         <input type="checkbox" id="cartMode" role="switch">
         <span class="track" aria-hidden="true"><span class="thumb"></span></span>
-        <span>Sepet modu</span>
+        <span>Cart mode</span>
       </label>
     </div>
 
     <div class="field" id="nameRow" hidden>
-      <label for="baseName">Dosya adı</label>
+      <label for="baseName">File name</label>
       <input id="baseName" type="text" maxlength="120" spellcheck="false" autocomplete="off">
     </div>
 
     <div class="field">
-      <label for="dest">Kayıt yeri</label>
+      <label for="dest">Save to</label>
       <div class="row">
         <select id="dest"></select>
-        <button id="removeFolder" class="icon" type="button" title="Bu klasörü listeden kaldır" aria-label="Klasörü listeden kaldır" hidden>
+        <button id="removeFolder" class="icon" type="button" title="Remove this folder from the list" aria-label="Remove folder from list" hidden>
           <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
       </div>
     </div>
 
     <div class="row" id="newFolderRow" hidden>
-      <input id="newFolder" type="text" placeholder="Klasör adı, ör. Self Improvement" maxlength="120" spellcheck="false" autocomplete="off">
-      <button id="addFolder" class="secondary" type="button">Ekle</button>
+      <input id="newFolder" type="text" placeholder="Folder name, e.g. Self Improvement" maxlength="120" spellcheck="false" autocomplete="off">
+      <button id="addFolder" class="secondary" type="button">Add</button>
     </div>
 
     <div class="summary">
@@ -84,9 +89,10 @@
     <div class="btnrow">
       <button id="download" class="primary" type="button">
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span id="downloadText">İndir</span>
+        <span id="downloadText">Download</span>
       </button>
-      <button id="addCart" class="secondary" type="button" hidden>Sepete ekle</button>
+      <button id="coverBtn" class="secondary" type="button" hidden>Download cover</button>
+      <button id="addCart" class="secondary" type="button" hidden>Add to cart</button>
     </div>
     <div class="status" id="status" role="status"></div>
   </footer>

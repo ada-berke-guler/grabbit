@@ -3,7 +3,7 @@
 // Hiçbir ağ isteği yapmaz.
 (() => {
   const TAG = "__grabbit_resp";
-  const PROTOCOL = 3; // popup.js ile aynı olmalı; mesaj biçimi değişince artır.
+  const PROTOCOL = 4; // popup.js ile aynı olmalı; mesaj biçimi değişince artır.
   const MAX = 300;
   const posts = new Map(); // shortcode -> post
   const reels = new Map(); // "u:<username>" | "h:<highlightId>" -> story seti
@@ -65,6 +65,9 @@
     return fallback;
   }
 
+  // Videonun kapak fotoğrafı: sayfanın zaten yüklediği en büyük görsel aday.
+  const coverOf = (c) => (c ? { url: c.url, width: c.width || 0, height: c.height || 0, ext: extOf(c.url, "jpg") } : null);
+
   const mediaId = (m) => String(m.pk || String(m.id || "").split("_")[0] || "");
 
   // ---------- Yeni format (api/v1, xdt_*) ----------
@@ -72,6 +75,7 @@
     const imgs = (m.image_versions2 && m.image_versions2.candidates) || [];
     const base = { id: mediaId(m), takenAt: m.taken_at || null, thumb: thumbOf(imgs) };
     const v = best(m.video_versions);
+    const i = best(imgs);
     if (v) {
       return {
         ...base,
@@ -80,9 +84,9 @@
         width: v.width || m.original_width || 0,
         height: v.height || m.original_height || 0,
         ext: extOf(v.url, "mp4"),
+        cover: coverOf(i),
       };
     }
-    const i = best(imgs);
     if (i) return { ...base, type: "image", url: i.url, width: i.width || 0, height: i.height || 0, ext: extOf(i.url, "jpg") };
     return null;
   }
@@ -108,7 +112,7 @@
     const img = best(res) || (n.display_url ? { url: n.display_url, width: dim.width, height: dim.height } : null);
     const base = { id: String(n.id || ""), takenAt: n.taken_at_timestamp || null, thumb: thumbOf(res) || n.display_url || null };
     if (n.is_video && n.video_url) {
-      return { ...base, type: "video", url: n.video_url, width: dim.width || 0, height: dim.height || 0, ext: extOf(n.video_url, "mp4") };
+      return { ...base, type: "video", url: n.video_url, width: dim.width || 0, height: dim.height || 0, ext: extOf(n.video_url, "mp4"), cover: coverOf(img) };
     }
     if (img) return { ...base, type: "image", url: img.url, width: img.width || 0, height: img.height || 0, ext: extOf(img.url, "jpg") };
     return null;

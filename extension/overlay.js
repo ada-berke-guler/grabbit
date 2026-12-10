@@ -64,13 +64,13 @@
     toastTimer = setTimeout(() => (toastEl.hidden = true), 3200);
   }
 
-  const RELOAD = "Grabbit güncellendi; sayfayı bir kez yenile (F5).";
+  const RELOAD = "Grabbit was updated; refresh the page once (F5).";
 
   async function openPopup(extra) {
     if (!alive()) return toast(RELOAD);
     try {
       const res = await chrome.runtime.sendMessage({ type: "grabbit:open", ...extra });
-      if (!res || !res.ok) toast("Pencere açılamadı. Grabbit ikonuna tıkla ya da Alt+Shift+S.");
+      if (!res || !res.ok) toast("Couldn't open the popup. Click the Grabbit icon or press Alt+Shift+S.");
     } catch {
       toast(RELOAD);
     }
@@ -95,13 +95,13 @@
     if (!alive()) return toast(RELOAD);
     if (inCart(sc)) {
       cart = cart.filter((p) => p.shortcode !== sc);
-      toast("Sepetten çıkarıldı.");
+      toast("Removed from cart.");
     } else {
-      if (cart.length >= CART_MAX) return toast(`Sepet dolu (en fazla ${CART_MAX} post).`);
+      if (cart.length >= CART_MAX) return toast(`Cart is full (max ${CART_MAX} posts).`);
       const s = core.postSetFor(sc);
-      if (!s) return toast("Bu postun verisi henüz yok. Biraz kaydırıp tekrar dene ya da sayfayı yenile.");
+      if (!s) return toast("No data for this post yet. Scroll a bit and try again, or refresh the page.");
       cart = cart.concat(cartEntry(s));
-      toast(`Sepete eklendi (${cart.length}).`);
+      toast(`Added to cart (${cart.length}).`);
     }
     try {
       await chrome.storage.local.set({ cart });
@@ -175,8 +175,8 @@
     const dl = document.createElement("button");
     dl.type = "button";
     dl.className = "dl";
-    dl.title = "Grabbit ile indir";
-    dl.setAttribute("aria-label", "Grabbit ile indir");
+    dl.title = "Download with Grabbit";
+    dl.setAttribute("aria-label", "Download with Grabbit");
     dl.innerHTML = ICON.dl;
     el.append(add, dl);
     for (const b of [add, dl]) {
@@ -211,7 +211,7 @@
         g.add.hidden = state === "off";
         g.add.classList.toggle("on", state === "in");
         g.add.innerHTML = state === "in" ? ICON.ok : ICON.add;
-        const label = state === "in" ? "Sepetten çıkar" : "Sepete ekle";
+        const label = state === "in" ? "Remove from cart" : "Add to cart";
         g.add.title = label;
         g.add.setAttribute("aria-label", label);
       }
@@ -232,7 +232,7 @@
     fab.hidden = !cartOn;
     fab.classList.toggle("empty", cart.length === 0);
     fabCount.textContent = String(cart.length);
-    fab.title = cart.length ? `Sepeti aç (${cart.length} post)` : "Sepet boş";
+    fab.title = cart.length ? `Open cart (${cart.length} ${cart.length === 1 ? "post" : "posts"})` : "Cart is empty";
   }
 
   let queued = false;
@@ -251,14 +251,14 @@
     host = document.createElement("div");
     host.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:2147483646;";
     const root = host.attachShadow({ mode: "closed" });
-    root.innerHTML = `<style>${CSS}</style><div class="layer"></div><button class="fab" type="button" aria-label="Sepet" hidden>${ICON.cart}<span class="n">0</span></button><div class="toast" role="status" hidden></div>`;
+    root.innerHTML = `<style>${CSS}</style><div class="layer"></div><button class="fab" type="button" aria-label="Cart" hidden>${ICON.cart}<span class="n">0</span></button><div class="toast" role="status" hidden></div>`;
     layer = root.querySelector(".layer");
     fab = root.querySelector(".fab");
     fabCount = root.querySelector(".n");
     toastEl = root.querySelector(".toast");
     fab.addEventListener("click", (e) => {
       e.stopPropagation();
-      if (!cart.length) return toast("Sepet boş. Postların üstündeki + ile ekle.");
+      if (!cart.length) return toast("Cart is empty. Add posts with the + button on them.");
       openPopup({ mode: "cart" });
     });
     document.documentElement.append(host);

@@ -21,18 +21,18 @@ const errText = (e) => (e && e.message ? e.message : String(e));
 const waiters = new Map(); // downloadId -> resolve({ ok, error })
 
 const REASONS = {
-  SERVER_FORBIDDEN: "sunucu reddetti (bağlantının süresi dolmuş olabilir)",
-  SERVER_UNAUTHORIZED: "sunucu reddetti (bağlantının süresi dolmuş olabilir)",
-  SERVER_BAD_CONTENT: "dosya sunucuda bulunamadı",
-  SERVER_FAILED: "sunucu hatası",
-  NETWORK_FAILED: "ağ hatası",
-  NETWORK_TIMEOUT: "ağ zaman aşımı",
-  NETWORK_DISCONNECTED: "internet bağlantısı koptu",
-  FILE_NO_SPACE: "diskte yer yok",
-  FILE_ACCESS_DENIED: "klasöre yazma izni yok",
-  USER_CANCELED: "iptal edildi",
+  SERVER_FORBIDDEN: "server refused (the link may have expired)",
+  SERVER_UNAUTHORIZED: "server refused (the link may have expired)",
+  SERVER_BAD_CONTENT: "file not found on server",
+  SERVER_FAILED: "server error",
+  NETWORK_FAILED: "network error",
+  NETWORK_TIMEOUT: "network timeout",
+  NETWORK_DISCONNECTED: "internet connection lost",
+  FILE_NO_SPACE: "not enough disk space",
+  FILE_ACCESS_DENIED: "no permission to write to folder",
+  USER_CANCELED: "canceled",
 };
-const reasonText = (r) => REASONS[r] || r || "bilinmeyen hata";
+const reasonText = (r) => REASONS[r] || r || "unknown error";
 
 function settle(id, result) {
   const resolve = waiters.get(id);
@@ -52,7 +52,7 @@ function waitForDownload(id) {
   // Olay, dinleyici kurulmadan önce gelmiş olabilir: mevcut durumu bir kez kontrol et.
   chrome.downloads.search({ id }).then(
     ([d]) => {
-      if (!d) settle(id, { ok: false, error: "indirme kaybolmuş" });
+      if (!d) settle(id, { ok: false, error: "download disappeared" });
       else if (d.state === "complete") settle(id, { ok: true });
       else if (d.state === "interrupted") settle(id, { ok: false, error: reasonText(d.error) });
     },
@@ -87,11 +87,11 @@ async function runDownloads({ folder: sub, username, files, caption }) {
     try {
       u = new URL(f.url);
     } catch {
-      errors.push(`${name}: geçersiz adres`);
+      errors.push(`${name}: invalid URL`);
       continue;
     }
     if (u.protocol !== "https:" || !ALLOWED_HOST.test(u.hostname)) {
-      errors.push(`${name}: izin verilmeyen sunucu`);
+      errors.push(`${name}: host not allowed`);
       continue;
     }
     const ext = /^[a-z0-9]{2,5}$/.test(f.ext) ? f.ext : "bin";
@@ -100,7 +100,7 @@ async function runDownloads({ folder: sub, username, files, caption }) {
   }
 
   if (caption && typeof caption.text === "string") {
-    const name = safeSegment(caption.name, "aciklama");
+    const name = safeSegment(caption.name, "caption");
     const url = "data:text/plain;charset=utf-8," + encodeURIComponent("﻿" + caption.text.slice(0, MAX_CAPTION));
     pending.push((await startOne(url, `${folder}/${name}.txt`, `${name}.txt`)).done);
   }

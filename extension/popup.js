@@ -7,8 +7,9 @@ let selected = []; // set modunda medya başına, sepet modunda post başına
 let renameOn = false;
 let captionOn = false;
 let cartOn = false;
+let coverOn = false;
 
-const PROTOCOL = 3; // content.js ile aynı olmalı.
+const PROTOCOL = 4; // content.js ile aynı olmalı.
 const USER_KEY = "__user__";
 const NEW_KEY = "__new__";
 const CART_MAX = 100;
@@ -51,7 +52,7 @@ function setStatus(text, kind) {
   s.className = "status" + (kind ? " " + kind : "");
 }
 
-const fmtDate = (ts) => (ts ? new Date(ts * 1000).toLocaleDateString("tr-TR") : "");
+const fmtDate = (ts) => (ts ? new Date(ts * 1000).toLocaleDateString("en-US") : "");
 const captionAllowed = () => mode === "cart" || (set && set.kind === "post");
 const inCart = (sc) => cart.some((p) => p.shortcode === sc);
 const mediaCount = (posts) => posts.reduce((a, p) => a + p.items.length, 0);
@@ -81,7 +82,7 @@ function updateCartBtn() {
   const backable = mode === "cart" && set;
   btn.hidden = !(backable || (cartOn && mode !== "cart"));
   $("#cartBtnText").textContent = backable ? "Geri" : String(cart.length);
-  btn.title = backable ? "Posta geri dön" : `Sepeti aç (${cart.length} post)`;
+  btn.title = backable ? "Back to post" : `Open cart (${cart.length} ${cart.length === 1 ? "post" : "posts"})`;
 }
 
 // ---------- Dosya adları ----------
@@ -94,7 +95,7 @@ function baseDefault(s) {
     case "highlight":
       return `${s.username}_highlight_${cleanName(s.title) || s.key.slice(2)}`;
     case "profile":
-      return `${s.username}_profil`;
+      return `${s.username}_profile`;
     default:
       return s.username;
   }
@@ -109,8 +110,8 @@ function defaultName(s, i) {
 
 function captionText(s) {
   const lines = [`@${s.username}`, s.link];
-  if (s.takenAt) lines.push(`Tarih: ${fmtDate(s.takenAt)}`);
-  lines.push("", s.caption ? s.caption : "(Açıklama yok)");
+  if (s.takenAt) lines.push(`Date: ${fmtDate(s.takenAt)}`);
+  lines.push("", s.caption ? s.caption : "(No caption)");
   return lines.join("\r\n");
 }
 
@@ -139,6 +140,45 @@ function plan() {
   return groups;
 }
 
+// Kapak: seçili videoların kapakları; video seçilmediyse postun tüm videoları.
+function coverPlan() {
+  if (mode !== "set" || !set || set.kind !== "post") return null;
+  const vids = set.items.map((it, i) => ({ it, i })).filter(({ it }) => it.type === "video" && it.cover && it.cover.url);
+  if (!vids.length) return null;
+  const sel = vids.filter(({ i }) => selected[i]);
+  const picks = sel.length ? sel : vids;
+  const custom = renameOn ? cleanName($("#baseName").value) : "";
+  const base = (custom || baseDefault(set)) + "_cover";
+  const files = picks.map(({ it, i }, k) => ({
+    url: it.cover.url,
+    ext: it.cover.ext || "jpg",
+    name: picks.length === 1 ? base : `${base}_${set.items.length > 1 ? i + 1 : k + 1}`,
+  }));
+  return { folder: folderFor(set), files };
+}
+
+async function downloadCover() {
+  const btn = $("#coverBtn");
+  if (btn.disabled) return;
+  if ($("#dest").value === NEW_KEY) {
+    setStatus("Add the new folder first, or pick a location from the list.", "err");
+    $("#newFolder").focus();
+    return;
+  }
+  const g = coverPlan();
+  if (!g) return;
+  btn.disabled = true;
+  setStatus(g.files.length > 1 ? `Downloading ${g.files.length} covers…` : "Downloading cover…");
+  try {
+    const res = await chrome.runtime.sendMessage({ type: "grabbit:download", folder: g.folder, username: g.folder, files: g.files, caption: null });
+    if (res && res.errors && res.errors.length) setStatus(`${res.ok || 0} cover(s) downloaded, ${res.errors.length} error(s):\n${res.errors.join("\n")}`, "err");
+    else setStatus(`${g.files.map((f) => `${f.name}.${f.ext}`).join(", ")} → Grabbit/${g.folder}`, "ok");
+  } catch (e) {
+    setStatus("Couldn't download cover: " + (e && e.message ? e.message : e), "err");
+  }
+  btn.disabled = false;
+}
+
 // ---------- Kayıt yeri ----------
 function saveFolders() {
   chrome.storage.local.set({ folders, lastTarget: target }).catch(() => {});
@@ -151,13 +191,13 @@ function updatePreview() {
   else if (mode === "set") where = folderFor(set);
   else {
     const names = [...new Set(groups.map((g) => g.folder))];
-    where = names.length > 1 ? `<kullanıcı adı> (${names.length} klasör)` : names[0] || (target === USER_KEY ? "<kullanıcı adı>" : target);
+    where = names.length > 1 ? `<username> (${names.length} folders)` : names[0] || (target === USER_KEY ? "<username>" : target);
   }
-  $("#path").textContent = `İndirilenler / Grabbit / ${where}`;
+  $("#path").textContent = `Downloads / Grabbit / ${where}`;
 
   const pv = $("#preview");
   if (!groups.length) {
-    pv.textContent = mode === "cart" ? "Henüz post seçmedin." : "Henüz medya seçmedin.";
+    pv.textContent = mode === "cart" ? "No posts selected yet." : "No media selected yet.";
     return;
   }
   const names = [];
@@ -166,7 +206,7 @@ function updatePreview() {
     if (g.caption) names.push(`${g.caption.name}.txt`);
   }
   const shown = names.slice(0, 3);
-  if (names.length > 3) shown.push(`+${names.length - 3} dosya`);
+  if (names.length > 3) shown.push(`+${names.length - 3} more`);
   pv.textContent = shown.join(" · ");
 }
 
@@ -174,14 +214,14 @@ function renderDest() {
   if (target !== USER_KEY && !folders.includes(target)) target = USER_KEY;
   const sel = $("#dest");
   sel.replaceChildren();
-  sel.append(new Option(mode === "cart" ? "Her post kendi kullanıcı adı klasörüne" : `@${set.username} (kullanıcı adı klasörü)`, USER_KEY));
+  sel.append(new Option(mode === "cart" ? "Each post to its own username folder" : `@${set.username} (username folder)`, USER_KEY));
   if (folders.length) {
     const group = document.createElement("optgroup");
-    group.label = "Klasörlerim";
+    group.label = "My folders";
     for (const f of folders) group.append(new Option(f, f));
     sel.append(group);
   }
-  sel.append(new Option("+ Yeni klasör…", NEW_KEY));
+  sel.append(new Option("+ New folder…", NEW_KEY));
 
   sel.value = target;
   $("#removeFolder").hidden = target === USER_KEY;
@@ -192,37 +232,37 @@ function renderDest() {
 function addFolder() {
   const name = cleanName($("#newFolder").value);
   if (!name) {
-    setStatus("Geçerli bir klasör adı yaz.", "err");
+    setStatus("Enter a valid folder name.", "err");
     return;
   }
-  const existing = folders.find((f) => f.toLocaleLowerCase("tr") === name.toLocaleLowerCase("tr"));
+  const existing = folders.find((f) => f.toLowerCase() === name.toLowerCase());
   if (!existing) {
     folders.push(name);
-    folders.sort((a, b) => a.localeCompare(b, "tr"));
+    folders.sort((a, b) => a.localeCompare(b, "en"));
   }
   target = existing || name;
   saveFolders();
   $("#newFolder").value = "";
   renderDest();
-  setStatus(existing ? `“${target}” zaten listede, o seçildi.` : `“${target}” eklendi. İlk indirmede oluşturulacak.`, "ok");
+  setStatus(existing ? `“${target}” is already in the list, selected it.` : `“${target}” added. It will be created on the first download.`, "ok");
 }
 
 function removeFolder() {
   if (target === USER_KEY) return;
   const name = target;
-  if (!confirm(`“${name}” listeden kaldırılsın mı?\nDiskteki klasör ve içindeki dosyalar silinmez.`)) return;
+  if (!confirm(`Remove “${name}” from the list?\nThe folder and its files on disk will not be deleted.`)) return;
   folders = folders.filter((f) => f !== name);
   target = USER_KEY;
   saveFolders();
   renderDest();
-  setStatus(`“${name}” listeden kaldırıldı.`);
+  setStatus(`“${name}” removed from the list.`);
 }
 
 // ---------- Seçenekler ----------
 function applyOptions() {
   $("#nameRow").hidden = !renameOn;
   $("#captionOpt").hidden = !captionAllowed();
-  $("#baseName").placeholder = mode === "cart" ? "ör. tatil → tatil, tatil_2, tatil_3…" : baseDefault(set);
+  $("#baseName").placeholder = mode === "cart" ? "e.g. trip → trip, trip_2, trip_3…" : baseDefault(set);
   updatePreview();
 }
 
@@ -234,22 +274,30 @@ function updateFooter() {
   btn.disabled = n === 0;
   if (mode === "cart") {
     const media = mediaCount(cart.filter((_, i) => selected[i]));
-    $("#downloadText").textContent = n === 0 ? "Post seç" : `İndir (${n} post · ${media} medya)`;
+    $("#downloadText").textContent = n === 0 ? "Select posts" : `Download (${n} ${n === 1 ? "post" : "posts"} · ${media} media)`;
   } else {
-    $("#downloadText").textContent = n === 0 ? "Medya seç" : n === total && n > 1 ? `Tümünü indir (${n})` : `İndir (${n})`;
+    $("#downloadText").textContent = n === 0 ? "Select media" : n === total && n > 1 ? `Download all (${n})` : `Download (${n})`;
   }
   const all = $("#selectAll");
   all.hidden = total < 2;
-  all.textContent = n === total ? "Seçimi kaldır" : "Tümünü seç";
+  all.textContent = n === total ? "Deselect all" : "Select all";
 
   $("#clearCart").hidden = mode !== "cart";
+  const cov = coverOn ? coverPlan() : null;
+  const coverBtn = $("#coverBtn");
+  coverBtn.hidden = !cov;
+  if (cov) {
+    const dims = set.items.find((it) => it.cover && it.cover.url === cov.files[0].url).cover;
+    coverBtn.textContent = cov.files.length > 1 ? `Download covers (${cov.files.length})` : "Download cover";
+    coverBtn.title = "Cover image only, not the video" + (dims.width && dims.height ? ` · ${dims.width}×${dims.height}` : "");
+  }
   const add = $("#addCart");
   add.hidden = !(cartOn && mode === "set" && set && set.kind === "post");
   if (!add.hidden) {
     const has = inCart(set.shortcode);
-    add.textContent = has ? "Sepette ✓" : "Sepete ekle";
+    add.textContent = has ? "In cart ✓" : "Add to cart";
     add.classList.toggle("in", has);
-    add.title = has ? "Sepetten çıkar" : "Sepete ekle";
+    add.title = has ? "Remove from cart" : "Add to cart";
   }
   updateCartBtn();
   updatePreview();
@@ -259,27 +307,27 @@ function headerInfo() {
   const kind = $("#kind");
   kind.hidden = false;
   if (mode === "cart") {
-    kind.textContent = "Sepet";
-    $("#user").textContent = "Sepet";
-    $("#sub").textContent = `${cart.length} post · ${mediaCount(cart)} medya`;
+    kind.textContent = "Cart";
+    $("#user").textContent = "Cart";
+    $("#sub").textContent = `${cart.length} ${cart.length === 1 ? "post" : "posts"} · ${mediaCount(cart)} media`;
     return;
   }
   const labels = {
     post: "Post",
     story: "Story",
     highlight: set.title ? `Highlight · ${set.title}` : "Highlight",
-    profile: set.hd ? "Profil fotoğrafı · HD" : "Profil fotoğrafı",
+    profile: set.hd ? "Profile picture · HD" : "Profile picture",
   };
   kind.textContent = labels[set.kind] || "";
 
   $("#user").textContent = "@" + set.username;
   const parts = [];
   if (set.kind === "profile") {
-    parts.push(set.hd ? "En yüksek çözünürlük" : "HD sürüm bulunamadı, küçük boyut");
+    parts.push(set.hd ? "Highest resolution" : "No HD version found, small size");
   } else {
-    parts.push(`${set.items.length} medya`);
+    parts.push(`${set.items.length} media`);
     const videos = set.items.filter((i) => i.type === "video").length;
-    if (videos) parts.push(`${videos} video`);
+    if (videos) parts.push(`${videos} ${videos === 1 ? "video" : "videos"}`);
     if (set.kind === "post" && set.takenAt) parts.push(fmtDate(set.takenAt));
   }
   $("#sub").textContent = parts.join(" · ");
@@ -294,7 +342,7 @@ function makeCard(i, thumb, type, badgeText, badgeTitle, ariaLabel) {
 
   const ph = document.createElement("span");
   ph.className = "ph";
-  ph.textContent = type === "video" ? "Video" : "Fotoğraf";
+  ph.textContent = type === "video" ? "Video" : "Photo";
   media.append(ph);
 
   if (thumb) {
@@ -337,12 +385,12 @@ function renderCart(grid) {
   grid.className = "grid" + (n === 1 ? " single" : n === 2 || n === 4 ? " two" : "");
   cart.forEach((p, i) => {
     const first = p.items[0] || {};
-    const { li } = makeCard(i, first.thumb, first.type, `@${p.username} · ${p.items.length}`, p.link, `@${p.username} postunu seç`);
+    const { li } = makeCard(i, first.thumb, first.type, `@${p.username} · ${p.items.length}`, p.link, `Select @${p.username}'s post`);
     const x = document.createElement("button");
     x.type = "button";
     x.className = "x";
-    x.title = "Sepetten çıkar";
-    x.setAttribute("aria-label", `@${p.username} postunu sepetten çıkar`);
+    x.title = "Remove from cart";
+    x.setAttribute("aria-label", `Remove @${p.username}'s post from cart`);
     x.innerHTML = X_SVG;
     x.addEventListener("click", () => {
       cart.splice(i, 1);
@@ -361,17 +409,17 @@ function renderSet(grid) {
   grid.className = "grid" + (n === 1 ? " single" : n === 2 || n === 4 ? " two" : "") + (set.kind === "profile" ? " round" : "");
   let currentEl = null;
   set.items.forEach((item, i) => {
-    const label = item.type === "video" ? "Video" : "Foto";
+    const label = item.type === "video" ? "Video" : "Photo";
     const dims = item.width && item.height;
     const text =
       n === 1
         ? label + (dims ? ` · ${item.width}×${item.height}` : "")
         : `${i + 1} · ${label}` + (dims ? ` · ${Math.min(item.width, item.height)}p` : "");
-    const { li, media } = makeCard(i, item.thumb, item.type, text, dims ? `${item.width}×${item.height}` : "", `${i + 1}. medyayı seç`);
+    const { li, media } = makeCard(i, item.thumb, item.type, text, dims ? `${item.width}×${item.height}` : "", `Select media ${i + 1}`);
     if (set.currentId && item.id === set.currentId) {
       const now = document.createElement("span");
       now.className = "now";
-      now.textContent = "Açık";
+      now.textContent = "Open";
       media.append(now);
       currentEl = li;
     }
@@ -397,7 +445,7 @@ function showView() {
   setStatus("");
   if (mode === "cart") {
     if (!cart.length) {
-      return showMessage("Sepet boş", "Sepet modunda postların üstündeki + butonuyla post ekleyebilirsin.");
+      return showMessage("Cart is empty", "In cart mode, add posts with the + button on top of them.");
     }
     selected = cart.map(() => true);
   } else {
@@ -412,11 +460,11 @@ function toggleCartCurrent() {
   if (!set || set.kind !== "post") return;
   if (inCart(set.shortcode)) {
     cart = cart.filter((p) => p.shortcode !== set.shortcode);
-    setStatus("Sepetten çıkarıldı.");
+    setStatus("Removed from cart.");
   } else {
-    if (cart.length >= CART_MAX) return setStatus(`Sepet dolu (en fazla ${CART_MAX} post).`, "err");
+    if (cart.length >= CART_MAX) return setStatus(`Cart is full (max ${CART_MAX} posts).`, "err");
     cart.push(cartEntry(set));
-    setStatus(`Sepete eklendi (${cart.length} post).`, "ok");
+    setStatus(`Added to cart (${cart.length} ${cart.length === 1 ? "post" : "posts"}).`, "ok");
   }
   saveCart();
   updateFooter();
@@ -427,7 +475,7 @@ async function startDownload() {
   const btn = $("#download");
   if (btn.disabled) return;
   if ($("#dest").value === NEW_KEY) {
-    setStatus("Önce yeni klasörü ekle ya da listeden bir kayıt yeri seç.", "err");
+    setStatus("Add the new folder first, or pick a location from the list.", "err");
     $("#newFolder").focus();
     return;
   }
@@ -436,7 +484,7 @@ async function startDownload() {
 
   btn.disabled = true;
   const total = groups.reduce((a, g) => a + g.files.length + (g.caption ? 1 : 0), 0);
-  setStatus(`${total} dosya indiriliyor…`);
+  setStatus(`Downloading ${total} ${total === 1 ? "file" : "files"}…`);
 
   let ok = 0;
   const errors = [];
@@ -458,7 +506,7 @@ async function startDownload() {
     cart = cart.filter((p) => !done.has(p.shortcode));
     saveCart();
     if (!errors.length && !cart.length) {
-      return showMessage("Sepet indirildi", `${ok} dosya Grabbit altına kaydedildi (${used.size} klasör).`);
+      return showMessage("Cart downloaded", `${ok} file(s) saved under Grabbit (${used.size} folder(s)).`);
     }
     if (cart.length) {
       selected = cart.map(() => true);
@@ -469,20 +517,20 @@ async function startDownload() {
   }
 
   if (errors.length) {
-    const hint = mode === "cart" ? "\nBağlantının süresi dolmuş olabilir: postu tekrar açıp sepete yeniden ekle." : "";
-    setStatus(`${ok} dosya indirildi, ${errors.length} hata:\n${errors.join("\n")}${hint}`, "err");
+    const hint = mode === "cart" ? "\nThe link may have expired: open the post again and re-add it to the cart." : "";
+    setStatus(`${ok} file(s) downloaded, ${errors.length} error(s):\n${errors.join("\n")}${hint}`, "err");
   } else {
-    setStatus(used.size > 1 ? `${ok} dosya Grabbit altında ${used.size} klasöre kaydedildi.` : `${ok} dosya Grabbit/${[...used][0] || groups[0].folder} klasörüne kaydedildi.`, "ok");
+    setStatus(used.size > 1 ? `${ok} file(s) saved to ${used.size} folders under Grabbit.` : `${ok} file(s) saved to Grabbit/${[...used][0] || groups[0].folder}.`, "ok");
   }
   updateFooter();
 }
 
 // ---------- Başlangıç ----------
 const NO_DATA = {
-  post: ["Medya verisi henüz yok", "Bu postun verisi sayfa tarafından yüklenmemiş. Sayfayı yenile (F5) ve tekrar dene."],
-  story: ["Story verisi bulunamadı", "Story'yi kapatıp yeniden aç ya da sayfayı yenile (F5)."],
-  highlight: ["Highlight verisi bulunamadı", "Highlight'ı kapatıp yeniden aç ya da sayfayı yenile (F5)."],
-  profile: ["Profil verisi bulunamadı", "Profil sayfasını yenile (F5) ve tekrar dene."],
+  post: ["No media data yet", "The page hasn't loaded this post's data. Refresh the page (F5) and try again."],
+  story: ["Story data not found", "Close and reopen the story, or refresh the page (F5)."],
+  highlight: ["Highlight data not found", "Close and reopen the highlight, or refresh the page (F5)."],
+  profile: ["Profile data not found", "Refresh the profile page (F5) and try again."],
 };
 
 function bindControls() {
@@ -504,12 +552,20 @@ function bindControls() {
     updatePreview();
   });
 
+  const coverToggle = $("#cover");
+  coverToggle.checked = coverOn;
+  coverToggle.addEventListener("change", () => {
+    coverOn = coverToggle.checked;
+    chrome.storage.local.set({ coverOn }).catch(() => {});
+    if (set || mode === "cart") updateFooter();
+  });
+
   const cartToggle = $("#cartMode");
   cartToggle.checked = cartOn;
   cartToggle.addEventListener("change", () => {
     cartOn = cartToggle.checked;
     chrome.storage.local.set({ cartOn }).catch(() => {});
-    setStatus(cartOn ? "Sepet modu açık: postların üstünde + butonu, sağ altta sepet butonu çıkar." : "Sepet modu kapalı. Sepettekiler silinmedi.");
+    setStatus(cartOn ? "Cart mode on: a + button appears on posts and a cart button at the bottom right." : "Cart mode off. Items in the cart were kept.");
     updateFooter();
   });
 
@@ -548,13 +604,14 @@ function bindControls() {
   });
   $("#download").addEventListener("click", startDownload);
   $("#addCart").addEventListener("click", toggleCartCurrent);
+  $("#coverBtn").addEventListener("click", downloadCover);
 
   $("#cartBtn").addEventListener("click", () => {
     mode = mode === "cart" && set ? "set" : "cart";
     showView();
   });
   $("#clearCart").addEventListener("click", () => {
-    if (!confirm(`Sepetteki ${cart.length} post çıkarılsın mı?`)) return;
+    if (!confirm(`Remove all ${cart.length} posts from the cart?`)) return;
     cart = [];
     saveCart();
     showView();
@@ -563,10 +620,11 @@ function bindControls() {
 
 async function init() {
   try {
-    const st = await chrome.storage.local.get({ rename: false, caption: false, cartOn: false, cart: [], folders: [], lastTarget: USER_KEY });
+    const st = await chrome.storage.local.get({ rename: false, caption: false, cartOn: false, coverOn: false, cart: [], folders: [], lastTarget: USER_KEY });
     renameOn = !!st.rename;
     captionOn = !!st.caption;
     cartOn = !!st.cartOn;
+    coverOn = !!st.coverOn;
     cart = Array.isArray(st.cart) ? st.cart.filter(validEntry) : [];
     folders = Array.isArray(st.folders) ? st.folders.filter((f) => typeof f === "string" && f) : [];
     target = typeof st.lastTarget === "string" ? st.lastTarget : USER_KEY;
@@ -590,28 +648,28 @@ async function init() {
   }
 
   if (!tab || !/^https:\/\/www\.instagram\.com\//.test(tab.url || "")) {
-    return showMessage("Instagram açık değil", "Bir post, reel, story ya da profil açıp tekrar dene.");
+    return showMessage("Instagram isn't open", "Open a post, reel, story or profile and try again.");
   }
 
   let res;
   try {
     res = await chrome.tabs.sendMessage(tab.id, { type: "grabbit:getPost", shortcode: (pending && pending.shortcode) || null });
   } catch {
-    return showMessage("Sayfayı yenile", "Eklenti bu sekme açıldıktan sonra yüklendi ya da güncellendi. Sayfayı bir kez yenile (F5).");
+    return showMessage("Refresh the page", "The extension was loaded or updated after this tab was opened. Refresh the page once (F5).");
   }
 
   // Sayfadaki betik eski sürümden kalmışsa (eklenti güncellendi ama sekme/eklenti yenilenmedi)
   // yanıt biçimi farklı olur; hata vermek yerine ne yapılacağını söyle.
   if (!res || res.protocol !== PROTOCOL) {
     return showMessage(
-      "Eklenti güncellendi",
-      "chrome://extensions sayfasında Grabbit'in ↻ (yenile) simgesine bas, sonra Instagram sekmesini yenile (F5)."
+      "Extension updated",
+      "Click Grabbit's ↻ (reload) icon on chrome://extensions, then refresh the Instagram tab (F5)."
     );
   }
 
   if (!res.ok || !res.set || !Array.isArray(res.set.items)) {
     if (res.reason === "no-post") {
-      return showMessage("Post bulunamadı", "Bir post, reel, story ya da profil aç; ana akıştaysan postu ekranın ortasına getir.");
+      return showMessage("No post found", "Open a post, reel, story or profile; in the feed, scroll the post to the middle of the screen.");
     }
     const [t, d] = NO_DATA[(res && res.route) || "post"] || NO_DATA.post;
     return showMessage(t, d);

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Grabbit",
-  "version": "0.5.0",
-  "description": "Açık olan posttaki medyayı, sayfanın zaten yüklediği veriden okuyup indirir. Instagram ile bağlantılı değildir.",
+  "version": "0.5.1",
+  "description": "Downloads media from the open post using data the page has already loaded. Not affiliated with Instagram.",
   "permissions": ["downloads", "storage"],
   "host_permissions": [
     "https://www.instagram.com/*",
@@ -44,7 +44,7 @@
   "commands": {
     "_execute_action": {
       "suggested_key": { "default": "Alt+Shift+S" },
-      "description": "Grabbit'i aç"
+      "description": "Open Grabbit"
     }
   }
 }
