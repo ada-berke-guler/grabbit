@@ -50,6 +50,19 @@ chrome.downloads.onChanged.addListener((d) => {
   else if (d.state.current === "interrupted") settle(d.id, { ok: false, error: reasonText(d.error && d.error.current) });
 });
 
+// .jfif (ve eşleri) aslında düz JPEG'dir; Windows'un MIME ayarı yüzünden Chrome bu uzantıyı verir
+// ve bazı programlar açamaz. Chrome'daki her indirmede (sağ tık > Resmi kaydet dahil) uzantıyı .jpg
+// yapar. Sadece ad değişir, bayt bayt aynı dosya: kalite kaybı yok. Grabbit'in kendi indirmelerine
+// dokunmaz (onlar zaten .jpg ve klasör yolunu korumak gerekiyor).
+const JPEG_ALIASES = /\.(jfif|jfi|jif|pjpeg|pjp)$/i;
+chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
+  if (item.byExtensionId === chrome.runtime.id || !JPEG_ALIASES.test(item.filename || "")) {
+    suggest();
+    return;
+  }
+  suggest({ filename: item.filename.replace(JPEG_ALIASES, ".jpg"), conflictAction: "uniquify" });
+});
+
 function waitForDownload(id) {
   const p = new Promise((resolve) => waiters.set(id, resolve));
   // Olay, dinleyici kurulmadan önce gelmiş olabilir: mevcut durumu bir kez kontrol et.

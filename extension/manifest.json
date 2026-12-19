@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Grabbit",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Downloads media from the open post using data the page has already loaded. Not affiliated with Instagram.",
   "permissions": ["downloads", "storage", "unlimitedStorage"],
   "host_permissions": [
