@@ -30,7 +30,7 @@ Not affiliated with Instagram. For personal use.
 - **Unsave detection without full scrolling:** when you remove a post from your saved posts on Instagram (in this browser), Grabbit sees that action and marks the post **Unsaved**. If you unsaved it somewhere else (e.g. on your phone), it gets marked the next time Grabbit sees that post's data. Grabbit never deletes anything on its own; **Remove N unsaved from Grabbit** clears them when you want.
 
 ## .jfif → .jpg
-Chrome on Windows sometimes saves JPEG images as `.jfif`, which some apps can't open. While Grabbit is installed, every download in Chrome that would end in `.jfif` (also `.jfi`, `.jif`, `.pjpeg`, `.pjp`) is saved as `.jpg` instead. JFIF *is* JPEG, so only the name changes: the file is byte-for-byte identical, no quality loss.
+Chrome on Windows sometimes saves JPEG images as `.jfif`, which some apps can't open. Grabbit saves its own downloads that would end in `.jfif` (also `.jfi`, `.jif`, `.pjpeg`, `.pjp`) as `.jpg` instead. JFIF *is* JPEG, so only the name changes: the file is byte-for-byte identical, no quality loss. Other downloads in Chrome are left alone (changing them would break the folders other extensions save into).
 
 ## How it works
 The extension never sends its own requests to Instagram. It reads the post data the page has already loaded and downloads the file directly from Instagram's CDN. For the library it fetches one small preview image per added post from the CDN; it never scrolls, saves or unsaves anything on Instagram.
