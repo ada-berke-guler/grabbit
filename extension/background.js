@@ -247,6 +247,25 @@ const LIB = {
   "grabbit:libStatus": (msg) => libStatus(msg.list),
   "grabbit:getZoom": (_msg, sender) =>
     sender.tab ? chrome.tabs.getZoom(sender.tab.id).then((zoom) => ({ ok: true, zoom })) : Promise.resolve({ ok: false }),
+  // Otomatik kaydırma: sadece bu sekmeyi küçült (per-tab), bitince eski yakınlaştırmaya dön.
+  "grabbit:autoZoom": async (msg, sender) => {
+    if (!sender.tab) return { ok: false };
+    const id = sender.tab.id;
+    const z = Number(msg.zoom);
+    if (!(z >= 0.25 && z <= 5)) return { ok: false };
+    const prev = await chrome.tabs.getZoom(id);
+    await chrome.tabs.setZoomSettings(id, { scope: "per-tab" });
+    await chrome.tabs.setZoom(id, z);
+    return { ok: true, prev };
+  },
+  "grabbit:autoZoomRestore": async (msg, sender) => {
+    if (!sender.tab) return { ok: false };
+    const id = sender.tab.id;
+    await chrome.tabs.setZoomSettings(id, { scope: "per-origin" }).catch(() => {});
+    const z = Number(msg.zoom);
+    if (z >= 0.25 && z <= 5) await chrome.tabs.setZoom(id, z);
+    return { ok: true };
+  },
   "grabbit:openLibrary": () => chrome.tabs.create({ url: chrome.runtime.getURL("library.html") }).then(() => ({ ok: true })),
 };
 

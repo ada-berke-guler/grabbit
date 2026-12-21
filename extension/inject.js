@@ -5,8 +5,15 @@
   const URL_RE = /\/graphql|\/api\/v1\//;
   const TEXT_RE = /image_versions2|video_versions|display_url|profile_pic_url/;
 
+  // Instagram yavaşlatıyorsa (429 ya da "biraz bekle" yanıtı) Grabbit'in otomatik kaydırması dursun.
+  const LIMIT_TAG = "__grabbit_limit";
+  const LIMIT_RE = /Please wait a few minutes|"feedback_required"|"rate_limit_error"/;
+  const reportLimit = () => window.postMessage({ [LIMIT_TAG]: true }, location.origin);
+
   const forward = (text) => {
-    if (typeof text !== "string" || text.length > 20_000_000 || !TEXT_RE.test(text)) return;
+    if (typeof text !== "string") return;
+    if (text.length < 20_000 && LIMIT_RE.test(text)) reportLimit();
+    if (text.length > 20_000_000 || !TEXT_RE.test(text)) return;
     window.postMessage({ [TAG]: true, text }, location.origin);
   };
 
@@ -73,6 +80,7 @@
       p.then(
         (res) => {
           if (action && res && res.ok) reportSave(action);
+          if (res && res.status === 429 && interesting(res.url)) reportLimit();
           if (res && interesting(res.url)) res.clone().text().then(forward, () => {});
         },
         () => {}
@@ -102,6 +110,7 @@
     }
     if (interesting(urls.get(this) || "")) {
       this.addEventListener("load", () => {
+        if (this.status === 429) reportLimit();
         try {
           if (this.responseType === "" || this.responseType === "text") forward(this.responseText);
           else if (this.responseType === "json") forward(JSON.stringify(this.response));

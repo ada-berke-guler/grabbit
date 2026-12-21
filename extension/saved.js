@@ -1,6 +1,7 @@
 // Isolated world: Instagram'ın "Kaydedilenler" sayfasında, sadece senin gördüğün küçük bir panel.
 // Ekranda o an görünen gönderileri gösterir; düğmeye basınca bunları Grabbit kütüphanesine ekler.
-// Instagram'ın DOM'una dokunmaz (kapalı gölge-DOM), ağ isteği yapmaz, kendiliğinden kaydırmaz.
+// Instagram'ın DOM'una dokunmaz (kapalı gölge-DOM), ağ isteği yapmaz. Kendiliğinden kaydırmaz;
+// sadece kullanıcı "Auto-save" düğmesine basınca, durdurana kadar kaydırır (aşağıda AUTO).
 (() => {
   const core = self.grabbitCore;
   if (!core) return;
@@ -30,6 +31,10 @@
     .go { display: block; width: calc(100% - 20px); margin: 10px; padding: 9px 12px; border-radius: 10px; text-align: center; font-weight: 700; color: #fff;
       background: linear-gradient(135deg, #6c1ff2 0%, #3a3ae0 50%, #0aa8ef 100%); }
     .go[aria-disabled="true"] { opacity: .45; cursor: default; }
+    .au { display: block; width: calc(100% - 20px); margin: -2px 10px 10px; padding: 8px 12px; border-radius: 10px; text-align: center;
+      font-weight: 700; color: #4f2ff0; border: 1.5px solid #c9bff8; }
+    .au:hover { background: rgba(91, 52, 240, .08); }
+    .au.on { color: #fff; background: #d0342c; border-color: #d0342c; }
     .lib { display: block; width: calc(100% - 20px); margin: -2px 10px 10px; text-align: center; font-size: 12px; font-weight: 600; color: #4f2ff0; }
     .lib:hover { text-decoration: underline; }
     .pill { position: fixed; top: 76px; right: 16px; pointer-events: auto; padding: 8px 14px; border-radius: 999px;
@@ -62,7 +67,7 @@
   let pageZoom = 1;
   let uiScale = 1;
 
-  let host, panel, pill, grid, sub, go, lib, toastEl, toastTimer;
+  let host, panel, pill, grid, sub, go, au, lib, toastEl, toastTimer;
   let have = new Set(); // kütüphanedeki shortcode'lar
   let tiles = []; // [{ sc, img }]
   let collapsed = false;
@@ -82,11 +87,11 @@
     return chrome.runtime.sendMessage(msg);
   }
 
-  function toast(text) {
+  function toast(text, ms = 3200) {
     toastEl.textContent = text;
     toastEl.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => (toastEl.hidden = true), 3200);
+    toastTimer = setTimeout(() => (toastEl.hidden = true), ms);
   }
 
   function savedRoute() {
@@ -144,7 +149,7 @@
       return;
     }
     const r = enabled ? savedRoute() : null;
-    if (!r) {
+    if (!r && !auto) {
       if (host) host.style.display = "none";
       return;
     }
@@ -155,9 +160,15 @@
 
     panel.hidden = collapsed;
     pill.hidden = !collapsed;
-    pill.textContent = fresh.length ? `Grabbit · ${fresh.length} new` : "Grabbit";
+    pill.textContent = auto ? `Grabbit · auto ${auto.saved}` : fresh.length ? `Grabbit · ${fresh.length} new` : "Grabbit";
+    au.className = "au" + (auto ? " on" : "");
+    au.textContent = auto ? `Stop auto (Esc) · ${auto.saved} saved` : "Auto-save (scrolls for you)";
+    au.title = auto
+      ? "Stops on its own at the end, after 300 posts or 10 minutes."
+      : "Scrolls to posts not in Grabbit yet, zooms the tab to 25% and adds 18 at a time until you stop it.";
 
-    const key = tiles.map((t) => t.sc + (have.has(t.sc) ? "1" : "0")).join(",") + "|" + busy;
+    const key =
+      tiles.map((t) => t.sc + (have.has(t.sc) ? "1" : "0")).join(",") + "|" + busy + "|" + (auto ? auto.phase + auto.saved : "");
     if (key === lastKey) return;
     lastKey = key;
 
@@ -181,11 +192,15 @@
         return d;
       })
     );
-    sub.textContent = tiles.length
-      ? `${tiles.length} on screen · ${fresh.length} new`
-      : "Open a collection (e.g. All posts) to see posts here.";
+    sub.textContent = auto
+      ? auto.phase === "seek"
+        ? "Auto: scrolling to posts not in Grabbit yet…"
+        : `Auto: adding up to ${AUTO.BATCH} at a time · ${fresh.length} new on screen`
+      : tiles.length
+        ? `${tiles.length} on screen · ${fresh.length} new`
+        : "Open a collection (e.g. All posts) to see posts here.";
     go.textContent = busy ? "Saving…" : fresh.length ? `Save ${fresh.length} to Grabbit` : "All on screen are in Grabbit";
-    go.setAttribute("aria-disabled", String(busy || !fresh.length));
+    go.setAttribute("aria-disabled", String(busy || !!auto || !fresh.length));
     lib.textContent = `Open library (${have.size})`;
   }
 
@@ -208,24 +223,130 @@
     schedule();
   }
 
+  // Verilen kutucukları kütüphaneye ekler; eklenen sayıyı döner, hata olursa fırlatır.
+  async function addTiles(list, collection) {
+    const entries = list.map((t) => entryFor(t, collection));
+    const res = await send({ type: "grabbit:libAdd", entries });
+    if (!res || !res.ok) throw new Error((res && res.error) || "failed");
+    for (const e of entries) have.add(e.shortcode);
+    return entries;
+  }
+
   async function saveVisible() {
-    if (busy) return;
+    if (busy || auto) return;
     const r = savedRoute();
     const fresh = tiles.filter((t) => !have.has(t.sc));
     if (!r || !fresh.length) return;
     busy = true;
     draw();
     try {
-      const entries = fresh.map((t) => entryFor(t, r.collection));
-      const res = await send({ type: "grabbit:libAdd", entries });
-      if (!res || !res.ok) throw new Error((res && res.error) || "failed");
-      for (const e of entries) have.add(e.shortcode);
+      const entries = await addTiles(fresh, r.collection);
       const unknown = entries.filter((e) => e.username === "unknown").length;
       toast(`Saved ${entries.length} to Grabbit.` + (unknown ? ` (${unknown} without data yet; their username fills in later.)` : ""));
     } catch (e) {
       toast(e && e.message === "reload" ? "Grabbit was updated; refresh the page once (F5)." : "Couldn't save. Try again.");
     } finally {
       busy = false;
+      lastKey = "";
+      draw();
+    }
+  }
+
+  // ---------- Otomatik kaydırma (isteğe bağlı, her seferinde elle başlatılır) ----------
+  // Kütüphanede olmayan gönderilere kadar insan hızında kaydırır; onları görünce sekmeyi %25'e
+  // küçültür, her adımda en fazla 18 gönderi ekler, sonra kaydırmaya devam eder.
+  // Durur: "Stop" / Esc, liste sonu, 300 gönderi, 10 dakika, Instagram yavaşlatırsa, sayfadan çıkılırsa.
+  // Instagram'da hiçbir şeye tıklamaz, istek atmaz; sadece sayfayı kaydırır.
+  const AUTO = { BATCH: 18, MAX_SAVE: 300, MAX_MS: 10 * 60_000, ZOOM: 0.25, IDLE_STEPS: 4 };
+  let auto = null; // { startedAt, saved, phase: "seek"|"save", prevZoom, stop }
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  // Durdurulabilir bekleme: "Stop"a basılınca hemen çıkar. Sekme arka plandayken süre işlemez.
+  async function pause(ms) {
+    let left = ms;
+    while (left > 0 && auto && !auto.stop) {
+      await sleep(200);
+      if (!document.hidden) left -= 200;
+    }
+  }
+
+  function stopAuto(reason) {
+    if (auto && !auto.stop) auto.stop = reason;
+  }
+
+  const AUTO_MSG = {
+    user: (n) => `Auto stopped. Saved ${n}.`,
+    end: (n) => `Reached the end of this collection. Saved ${n}.`,
+    time: (n) => `Stopped after 10 minutes (safety limit). Saved ${n}. Take a break before running again.`,
+    max: (n) => `Stopped at ${AUTO.MAX_SAVE} posts (safety limit). Saved ${n}. Take a break before running again.`,
+    limit: (n) => `Instagram is slowing things down, so auto stopped. Saved ${n}. Wait a while before trying again.`,
+    left: (n) => `Left the Saved page, so auto stopped. Saved ${n}.`,
+    error: (n) => `Couldn't save, so auto stopped. Saved ${n}.`,
+    reload: () => "Grabbit was updated; refresh the page once (F5).",
+  };
+
+  async function runAuto() {
+    if (auto || busy || !savedRoute()) return;
+    auto = { startedAt: Date.now(), saved: 0, phase: "seek", prevZoom: null, stop: "" };
+    lastKey = "";
+    draw();
+    const sc = document.scrollingElement || document.documentElement;
+    let idle = 0;
+    try {
+      while (!auto.stop) {
+        const r = savedRoute();
+        if (!alive()) stopAuto("reload");
+        else if (!r) stopAuto("left");
+        else if (Date.now() - auto.startedAt > AUTO.MAX_MS) stopAuto("time");
+        else if (auto.saved >= AUTO.MAX_SAVE) stopAuto("max");
+        if (auto.stop) break;
+        if (document.hidden) {
+          await pause(1000);
+          continue;
+        }
+
+        const fresh = visibleTiles().filter((t) => !have.has(t.sc));
+        if (fresh.length) {
+          if (auto.phase === "seek") {
+            // Yeni gönderilere geldik: sekmeyi küçült, sayfa yerleşsin.
+            auto.phase = "save";
+            const res = await send({ type: "grabbit:autoZoom", zoom: AUTO.ZOOM }).catch(() => null);
+            if (res && res.ok) auto.prevZoom = res.prev;
+            lastKey = "";
+            draw();
+            await pause(rand(1500, 2500));
+            continue;
+          }
+          const batch = fresh.slice(0, Math.min(AUTO.BATCH, AUTO.MAX_SAVE - auto.saved));
+          try {
+            auto.saved += (await addTiles(batch, r.collection)).length;
+          } catch (e) {
+            stopAuto(e && e.message === "reload" ? "reload" : "error");
+            break;
+          }
+          idle = 0;
+          lastKey = "";
+          draw();
+          await pause(rand(2000, 5000));
+          continue; // ekranda hâlâ yeni varsa kaydırmadan sıradaki 18'i al
+        }
+
+        // Ekranda yeni yok: insan gibi, değişken mesafe ve aralıkla aşağı kaydır.
+        const y = sc.scrollTop;
+        const h = sc.scrollHeight;
+        sc.scrollBy({ top: Math.round(innerHeight * rand(0.55, 0.85)), behavior: "smooth" });
+        await pause(rand(2000, 5000));
+        if (Math.abs(sc.scrollTop - y) < 2 && sc.scrollHeight === h) {
+          if (++idle >= AUTO.IDLE_STEPS) stopAuto("end");
+        } else idle = 0;
+      }
+    } finally {
+      const done = auto;
+      auto = null;
+      if (done.prevZoom) await send({ type: "grabbit:autoZoomRestore", zoom: done.prevZoom }).catch(() => {});
+      const msg = AUTO_MSG[done.stop] || AUTO_MSG.user;
+      if (toastEl) toast(msg(done.saved), 7000);
       lastKey = "";
       draw();
     }
@@ -243,6 +364,7 @@
         <div class="sub"></div>
         <div class="g"></div>
         <button class="go" type="button"></button>
+        <button class="au" type="button"></button>
         <button class="lib" type="button"></button>
       </section>
       <button class="pill" type="button" hidden></button>
@@ -252,6 +374,7 @@
     grid = root.querySelector(".g");
     sub = root.querySelector(".sub");
     go = root.querySelector(".go");
+    au = root.querySelector(".au");
     lib = root.querySelector(".lib");
     toastEl = root.querySelector(".toast");
 
@@ -271,6 +394,7 @@
     applyScale();
     pill.addEventListener("click", () => setCollapsed(false));
     go.addEventListener("click", saveVisible);
+    au.addEventListener("click", () => (auto ? stopAuto("user") : runAuto()));
     lib.addEventListener("click", () => send({ type: "grabbit:openLibrary" }).catch(() => toast("Refresh the page once (F5).")));
     document.documentElement.append(host);
   }
@@ -300,6 +424,17 @@
       }
     });
     refreshZoom();
+    addEventListener(
+      "keydown",
+      (e) => {
+        if (auto && e.key === "Escape") stopAuto("user");
+      },
+      true
+    );
+    // inject.js: Instagram 429 / "biraz bekle" döndürdü → otomatik kaydırmayı durdur.
+    addEventListener("message", (e) => {
+      if (e.source === window && e.data && e.data.__grabbit_limit === true) stopAuto("limit");
+    });
     addEventListener("scroll", schedule, { capture: true, passive: true });
     addEventListener("resize", schedule, { passive: true });
     addEventListener("popstate", schedule);
@@ -317,6 +452,7 @@
       if (ch.libRev) refreshKeys();
       if (ch.savedPanelOn) {
         enabled = !!ch.savedPanelOn.newValue;
+        if (!enabled) stopAuto("user");
         if (enabled) collapsed = false; // açılınca küçültülmüş değil, tam panel çıksın
         lastKey = "";
         schedule();
