@@ -28,15 +28,39 @@
 
   <div class="layout">
     <aside>
-      <div class="side-h">Accounts</div>
-      <ul id="users" class="list"></ul>
-      <div class="side-h" id="tagsHead" hidden>Tags</div>
-      <ul id="tags" class="list"></ul>
-      <div class="side-h" id="colsHead" hidden>Collections</div>
-      <ul id="cols" class="list"></ul>
+      <div class="seg" role="group" aria-label="Group by">
+        <button type="button" data-mode="accounts">Accounts</button>
+        <button type="button" data-mode="hashtags">Hashtags</button>
+      </div>
+      <div id="paneAccounts">
+        <div class="side-h">Accounts</div>
+        <ul id="users" class="list"></ul>
+        <div class="side-h" id="tagsHead" hidden>Tags</div>
+        <ul id="tags" class="list"></ul>
+        <div class="side-h" id="colsHead" hidden>Collections</div>
+        <ul id="cols" class="list"></ul>
+      </div>
+      <div id="paneHashtags" hidden>
+        <div class="side-h" title="Hashtags from captions; related ones (plural, typo, used together) are grouped">Hashtag groups</div>
+        <ul id="groups" class="list"></ul>
+      </div>
     </aside>
 
     <main>
+      <div class="tagbar">
+        <form id="newTag" class="newtag" autocomplete="off">
+          <input id="newTagName" type="text" placeholder="New tag name" maxlength="40" spellcheck="false" aria-label="New tag name">
+          <button type="submit">+ Create</button>
+        </form>
+        <button id="tagPrev" class="arrow" type="button" aria-label="Previous tags" hidden>‹</button>
+        <div id="tagStrip" class="strip"></div>
+        <span id="tagEmpty" class="muted">Create a tag, click it, then click posts to add it.</span>
+        <button id="tagNext" class="arrow" type="button" aria-label="More tags" hidden>›</button>
+      </div>
+      <div id="paintHint" class="hint" hidden>
+        Click posts to add or remove <b id="paintTag"></b>
+        <button id="paintDone" type="button">Done</button>
+      </div>
       <div class="bar">
         <div id="count" class="count"></div>
         <button id="removeUnsaved" class="danger" type="button" hidden></button>
@@ -50,7 +74,6 @@
     </main>
   </div>
 
-  <datalist id="tagList"></datalist>
   <script src="lib-db.js"></script>
   <script src="library.js"></script>
 </body>
