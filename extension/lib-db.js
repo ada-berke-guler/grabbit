@@ -1,7 +1,7 @@
 // Grabbit kütüphanesi: eklentinin kendi IndexedDB'si (sadece bu bilgisayarda).
 // background.js (importScripts) ve library.html aynı dosyayı kullanır.
 // Kayıt: { shortcode, link, username, mediaId, takenAt, caption, type, count,
-//          collections[], thumb (Blob|null), addedAt, status: "saved"|"unsaved", statusAt }
+//          collections[], tags[], note, thumb (Blob|null), addedAt, status: "saved"|"unsaved", statusAt }
 const GrabbitDB = (() => {
   const STORE = "library";
   let dbp = null;

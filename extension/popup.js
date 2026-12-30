@@ -9,6 +9,7 @@ let captionOn = false;
 let cartOn = false;
 let coverOn = false;
 let savedPanelOn = false;
+let job = null; // background.js'teki indirme işi (storage.session "job")
 
 const PROTOCOL = 4; // content.js ile aynı olmalı.
 const USER_KEY = "__user__";
@@ -82,7 +83,7 @@ function updateCartBtn() {
   const btn = $("#cartBtn");
   const backable = mode === "cart" && set;
   btn.hidden = !(backable || (cartOn && mode !== "cart"));
-  $("#cartBtnText").textContent = backable ? "Geri" : String(cart.length);
+  $("#cartBtnText").textContent = backable ? "Back" : String(cart.length);
   btn.title = backable ? "Back to post" : `Open cart (${cart.length} ${cart.length === 1 ? "post" : "posts"})`;
 }
 
@@ -272,7 +273,7 @@ function updateFooter() {
   const total = selected.length;
   const n = selected.filter(Boolean).length;
   const btn = $("#download");
-  btn.disabled = n === 0;
+  btn.disabled = n === 0 || jobRunning();
   if (mode === "cart") {
     const media = mediaCount(cart.filter((_, i) => selected[i]));
     $("#downloadText").textContent = n === 0 ? "Select posts" : `Download (${n} ${n === 1 ? "post" : "posts"} · ${media} media)`;
@@ -483,47 +484,73 @@ async function startDownload() {
   const groups = plan();
   if (!groups.length) return;
 
+  // İşi background.js yürütür: popup kapansa da kalan gönderiler inmeye devam eder.
   btn.disabled = true;
-  const total = groups.reduce((a, g) => a + g.files.length + (g.caption ? 1 : 0), 0);
-  setStatus(`Downloading ${total} ${total === 1 ? "file" : "files"}…`);
-
-  let ok = 0;
-  const errors = [];
-  const done = new Set();
-  const used = new Set();
-  for (const g of groups) {
-    try {
-      const res = await chrome.runtime.sendMessage({ type: "grabbit:download", folder: g.folder, username: g.folder, files: g.files, caption: g.caption });
-      ok += res ? res.ok : 0;
-      if (res && res.folder) used.add(g.folder);
-      if (res && res.errors && res.errors.length) errors.push(...res.errors);
-      else done.add(g.shortcode);
-    } catch (e) {
-      errors.push(`${g.folder}: ` + (e && e.message ? e.message : e));
+  try {
+    const res = await chrome.runtime.sendMessage({ type: "grabbit:job", fromCart: mode === "cart", groups });
+    if (!res || !res.ok) {
+      setStatus(res && res.error === "busy" ? "Another download is still running. Try again when it finishes." : "Couldn't start the download. Try again.", "err");
+      updateFooter();
     }
+  } catch (e) {
+    setStatus("Couldn't start the download: " + (e && e.message ? e.message : e), "err");
+    updateFooter();
   }
+}
 
-  if (mode === "cart") {
-    cart = cart.filter((p) => !done.has(p.shortcode));
-    saveCart();
-    if (!errors.length && !cart.length) {
-      return showMessage("Cart downloaded", `${ok} file(s) saved under Grabbit (${used.size} folder(s)).`);
-    }
-    if (cart.length) {
-      selected = cart.map(() => true);
-      render();
-      renderDest();
-      applyOptions();
-    }
-  }
+const jobRunning = () => !!job && job.state === "running";
 
-  if (errors.length) {
-    const hint = mode === "cart" ? "\nThe link may have expired: open the post again and re-add it to the cart." : "";
-    setStatus(`${ok} file(s) downloaded, ${errors.length} error(s):\n${errors.join("\n")}${hint}`, "err");
+function renderJob() {
+  if (!job) return;
+  if (job.state === "running") {
+    setStatus(`Downloading… ${job.finished} of ${job.total} ${job.total === 1 ? "file" : "files"}. You can close this window.`);
   } else {
-    setStatus(used.size > 1 ? `${ok} file(s) saved to ${used.size} folders under Grabbit.` : `${ok} file(s) saved to Grabbit/${[...used][0] || groups[0].folder}.`, "ok");
+    const { ok, errors, folders: used } = job;
+    if (job.state === "interrupted") {
+      setStatus(`The last download was interrupted after ${job.finished} of ${job.total} files.` + (job.fromCart ? " Posts that didn't finish are still in the cart." : ""), "err");
+    } else if (errors.length) {
+      const hint = job.fromCart ? "\nThe link may have expired: open the post again and re-add it to the cart." : "";
+      setStatus(`${ok} file(s) downloaded, ${errors.length} error(s):\n${errors.join("\n")}${hint}`, "err");
+    } else {
+      setStatus(used.length > 1 ? `${ok} file(s) saved to ${used.length} folders under Grabbit.` : `${ok} file(s) saved to Grabbit/${used[0]}.`, "ok");
+    }
+    // Sonuç görüldü: simgedeki işareti ve kaydı temizle.
+    job = null;
+    chrome.storage.session.remove("job").catch(() => {});
+    chrome.action.setBadgeText({ text: "" }).catch(() => {});
   }
-  updateFooter();
+  if (!$("#footer").hidden) updateFooter();
+}
+
+// Sepet başka yerden değişti (inen gönderi silindi, sayfadaki + butonu): seçimleri koruyarak güncelle.
+function syncCart(next) {
+  const list = (Array.isArray(next) ? next : []).filter(validEntry);
+  const key = (l) => l.map((p) => p.shortcode).join();
+  if (key(list) === key(cart)) return;
+  const off = new Set(mode === "cart" ? cart.filter((_, i) => !selected[i]).map((p) => p.shortcode) : []);
+  cart = list;
+  if (mode !== "cart") {
+    updateCartBtn();
+    if (!$("#footer").hidden) updateFooter();
+    return;
+  }
+  selected = cart.map((p) => !off.has(p.shortcode));
+  if (cart.length) return render();
+  showMessage("Cart is empty", "In cart mode, add posts with the + button on top of them.");
+}
+
+async function watchJob() {
+  chrome.storage.onChanged.addListener((ch, area) => {
+    if (area === "local" && ch.cart) syncCart(ch.cart.newValue);
+    if (area === "session" && ch.job && ch.job.newValue) {
+      job = ch.job.newValue;
+      renderJob();
+    }
+  });
+  try {
+    job = (await chrome.storage.session.get("job")).job || null;
+  } catch {}
+  renderJob();
 }
 
 // ---------- Başlangıç ----------
@@ -694,4 +721,4 @@ async function init() {
   showView();
 }
 
-init();
+init().finally(watchJob);

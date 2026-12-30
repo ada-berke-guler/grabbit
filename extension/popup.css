@@ -280,7 +280,7 @@ input::placeholder { color: var(--muted); opacity: 0.8; }
 .primary:active:not(:disabled) { transform: translateY(1px); }
 .primary:disabled { filter: grayscale(0.7); opacity: 0.45; box-shadow: none; cursor: default; }
 
-.status { font-size: 12px; min-height: 0; }
+.status { font-size: 12px; padding: 0 14px 12px; max-height: 120px; overflow-y: auto; flex: none; }
 .status:empty { display: none; }
 .status.ok { color: var(--ok); }
 .status.err { color: var(--danger); white-space: pre-line; }

@@ -125,7 +125,7 @@ button.danger:hover { background: color-mix(in srgb, var(--danger) 12%, transpar
 }
 .arrow:disabled { opacity: .35; cursor: default; }
 .tb { flex: none; display: inline-flex; align-items: center; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); }
-.tb button { all: unset; cursor: pointer; }
+:where(.tb) button { all: unset; cursor: pointer; } /* :where: aşağıdaki sınıflar bunu ezebilsin */
 .tb-name { padding: 5px 4px 5px 12px; font-weight: 600; white-space: nowrap; }
 .tb-n { margin-left: 6px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .tb-x { padding: 5px 10px 5px 4px; color: var(--muted); opacity: 0; }
@@ -151,3 +151,40 @@ body.painting .del { display: none; }
   position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; border-radius: 50%;
   display: grid; place-items: center; font-size: 14px; font-weight: 800; color: #fff; background: var(--brand);
 }
+/* Yedekle / seç düğmeleri, bildirim */
+.plain, .solid {
+  font: inherit; font-weight: 600; cursor: pointer; color: var(--brand); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 9px; padding: 6px 12px; white-space: nowrap;
+}
+.plain:hover { background: var(--brand-soft); }
+.solid { color: #fff; background: var(--brand); border-color: var(--brand); }
+.plain:focus-visible, .solid:focus-visible, .note:focus-visible { outline: 2px solid var(--ring); }
+.notice { flex: 1; color: var(--ok); font-size: 13px; }
+.notice.err { color: var(--danger); }
+
+/* Çoklu seçim */
+#selBar { position: sticky; top: 120px; z-index: 1; flex-wrap: wrap; background: var(--surface-2); }
+#selBar button { margin-left: 0; }
+#selBar .ghost { color: var(--brand); background: transparent; }
+#selBar .ghost:hover { background: var(--brand-soft); }
+#selBar .end { margin-left: auto; }
+#selBar button:disabled { opacity: .45; cursor: default; }
+#selBar input { width: 170px; padding: 4px 10px; }
+body.selecting .card, body.selecting .card a { cursor: pointer; }
+body.selecting .del { display: none; }
+
+/* Not */
+.note {
+  all: unset; box-sizing: border-box; display: block; width: calc(100% - 18px); margin: 0 9px 8px; cursor: pointer;
+  font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding: 3px 8px; border-radius: 7px; background: var(--surface-2);
+}
+.note.none { color: var(--muted); background: transparent; padding-left: 0; opacity: 0; }
+.card:hover .note.none, .note.none:focus-visible { opacity: 1; }
+dialog { width: min(440px, 90vw); color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+dialog::backdrop { background: rgba(16, 12, 43, .5); }
+dialog textarea {
+  display: block; width: 100%; margin: 10px 0 12px; resize: vertical; font: inherit; color: var(--fg);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px;
+}
+.dlg-row { display: flex; justify-content: flex-end; gap: 8px; }

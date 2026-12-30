@@ -10,6 +10,13 @@ let paint = ""; // seçim modundaki etiket: açıkken karta tıklamak etiketi ek
 let savedTags = []; // oluşturulan etiketler (oluşturma sırasıyla), chrome.storage "libTags"
 let mode = "accounts"; // sol panel: "accounts" (varsayılan) | "hashtags"
 let group = ""; // seçili hashtag grubu (grup adı ya da OTHER)
+let selecting = false; // çoklu seçim modu
+const picked = new Set(); // seçili shortcode'lar
+let lastPick = ""; // Shift+tık aralığının başlangıcı
+let view = []; // süzülmüş ve sıralanmış liste (ekrana parça parça çizilir)
+const PAGE = 60;
+let shown = PAGE; // view'in ne kadarı çizildi
+let viewKey = ""; // süzgeç değişince baştan başla
 const thumbUrls = new Map(); // shortcode -> blob URL
 
 // ---- Caption hashtag'leri ve ilgili olanları gruplama (tamamen yerel) ----
@@ -65,11 +72,17 @@ function spellingLink(a, b) {
   return 0;
 }
 
-let groupsMemo = { items: null, list: [], of: new Map() };
+let groupsMemo = { items: null, sig: "", list: [], of: new Map() };
 
 // Döner: { list: [{ name, members[], n }], of: Map(tag -> grup adı) }
 function hashtagGroups() {
   if (groupsMemo.items === items) return groupsMemo;
+  // Gruplama sadece açıklamalara bağlı: etiket/durum değişince yeniden hesaplama.
+  const sig = items.map((it) => it.shortcode + ":" + (it.caption || "").length).join();
+  if (groupsMemo.sig === sig) {
+    groupsMemo.items = items;
+    return groupsMemo;
+  }
   const posts = new Map(); // tag -> gönderi sayısı
   let tagged = 0;
   for (const it of items) {
@@ -147,7 +160,7 @@ function hashtagGroups() {
   }
   list.sort((a, b) => b.n - a.n || b.members.length - a.members.length || a.name.localeCompare(b.name));
   if (other) list.push({ name: OTHER, members: [], n: other });
-  return (groupsMemo = { items, list, of });
+  return (groupsMemo = { items, sig, list, of });
 }
 
 const inGroup = (it, g) => {
@@ -179,31 +192,24 @@ function cleanTag(s) {
   return allTags().find((x) => x.toLowerCase() === t.toLowerCase()) || t;
 }
 
-async function setTags(sc, update) {
-  const local = items.find((it) => it.shortcode === sc);
-  if (local) {
-    local.tags = update(tagsOf(local)); // anında göster; kalıcı kayıt aşağıda
-    render();
-  }
-  await GrabbitDB.modify([sc], (old) => {
-    if (!old) return null;
-    const next = update(tagsOf(old));
-    return { ...old, tags: next };
-  });
+// Kayıtları önce ekranda, sonra veritabanında günceller. change(kayıt) -> değişen alanlar.
+async function edit(codes, change) {
+  const want = new Set(codes);
+  for (const it of items) if (want.has(it.shortcode)) Object.assign(it, change(it));
+  render();
+  await GrabbitDB.modify([...want], (old) => (old ? { ...old, ...change(old) } : null));
   await chrome.storage.local.set({ libRev: Date.now() });
 }
 
-const addTag = (sc, raw) => {
-  const t = cleanTag(raw);
-  if (!t) return;
-  return setTags(sc, (tags) => (tags.some((x) => x.toLowerCase() === t.toLowerCase()) ? tags : tags.concat(t)));
-};
-const removeTag = (sc, t) => setTags(sc, (tags) => tags.filter((x) => x !== t));
+const addTag = (codes, t) => edit(codes, (it) => ({ tags: GrabbitLib.addTag(tagsOf(it), t) }));
+const removeTag = (codes, t) => edit(codes, (it) => ({ tags: GrabbitLib.dropTag(tagsOf(it), t) }));
+const codesWith = (t) => items.filter((it) => tagsOf(it).includes(t)).map((it) => it.shortcode);
 
 async function createTag(raw) {
   const t = cleanTag(raw);
   if (!t) return;
   if (!savedTags.includes(t)) await saveTagList(savedTags.concat(t));
+  endSelect();
   paint = t; // yeni etiket hemen seçim modunda
   render();
   requestAnimationFrame(() => document.querySelector(`#tagStrip [data-tag="${CSS.escape(t)}"]`)?.scrollIntoView({ inline: "nearest", block: "nearest" }));
@@ -215,13 +221,23 @@ async function deleteTag(t) {
   if (paint === t) paint = "";
   if (tag === t) tag = "";
   await saveTagList(savedTags.filter((x) => x !== t));
-  const codes = items.filter((it) => tagsOf(it).includes(t)).map((it) => it.shortcode);
-  for (const it of items) if (tagsOf(it).includes(t)) it.tags = tagsOf(it).filter((x) => x !== t);
-  render();
-  if (codes.length) {
-    await GrabbitDB.modify(codes, (old) => (old ? { ...old, tags: tagsOf(old).filter((x) => x !== t) } : null));
-    await chrome.storage.local.set({ libRev: Date.now() });
-  }
+  await removeTag(codesWith(t), t);
+}
+
+// Yeniden adlandır; yazılan ad başka bir etiketse ikisini birleştir.
+async function renameTag(from) {
+  const raw = prompt(`Rename #${from} to:\n(Type the name of another tag to merge them.)`, from);
+  if (raw === null) return;
+  const typed = String(raw).replace(/^#+/, "").replace(/\s+/g, " ").trim().slice(0, GrabbitLib.TAG_MAX);
+  if (!typed || typed === from) return;
+  const other = allTags().find((x) => x !== from && GrabbitLib.sameTag(x, typed));
+  const to = other || typed;
+  const codes = codesWith(from);
+  if (other && !confirm(`#${other} already exists. Merge #${from} (${codes.length} post${codes.length === 1 ? "" : "s"}) into it? This can't be undone.`)) return;
+  if (paint === from) paint = to;
+  if (tag === from) tag = to;
+  await saveTagList(GrabbitLib.renameTag(allTags(), from, to));
+  await edit(codes, (it) => ({ tags: GrabbitLib.renameTag(tagsOf(it), from, to) }));
 }
 
 // Üstteki etiket çubuğu: her etiket bir buton; basınca seçim modu (renkli), sonra tıklanan her gönderiye eklenir.
@@ -244,9 +260,17 @@ function renderTagBar() {
       n.textContent = tagCount(t);
       b.append("#" + t, n);
       b.addEventListener("click", () => {
+        endSelect();
         paint = paint === t ? "" : t;
         render();
       });
+      const r = document.createElement("button");
+      r.type = "button";
+      r.className = "tb-x";
+      r.textContent = "✎";
+      r.title = `Rename or merge #${t}`;
+      r.setAttribute("aria-label", r.title);
+      r.addEventListener("click", () => renameTag(t));
       const x = document.createElement("button");
       x.type = "button";
       x.className = "tb-x";
@@ -254,7 +278,7 @@ function renderTagBar() {
       x.title = `Delete #${t}`;
       x.setAttribute("aria-label", x.title);
       x.addEventListener("click", () => deleteTag(t));
-      wrap.append(b, x);
+      wrap.append(b, r, x);
       return wrap;
     })
   );
@@ -286,6 +310,7 @@ function thumbUrl(it) {
 function filtered() {
   const q = $("#q").value.trim().toLowerCase();
   const st = $("#status").value;
+  const type = $("#type").value;
   return items.filter(
     (it) =>
       (!user || it.username === user) &&
@@ -293,9 +318,11 @@ function filtered() {
       (!tag || tagsOf(it).includes(tag)) &&
       (!group || inGroup(it, group)) &&
       (st === "all" || it.status === st) &&
+      (type === "all" || it.type === type) &&
       (!q ||
         it.username.toLowerCase().includes(q) ||
         tagsOf(it).some((t) => t.toLowerCase().includes(q.replace(/^#/, ""))) ||
+        (it.note || "").toLowerCase().includes(q) ||
         (it.caption || "").toLowerCase().includes(q))
   );
 }
@@ -383,21 +410,57 @@ async function removeItems(codes, confirmText) {
   await chrome.storage.local.set({ libRev: Date.now() });
 }
 
+// Kartlar saklanır; sadece içeriği değişen kart yeniden oluşturulur.
+const cards = new Map(); // shortcode -> { sig, li }
+function cardFor(it) {
+  const sig = JSON.stringify([
+    it.username, it.caption, it.takenAt, it.type, it.count, it.status, it.statusAt, it.note, !!it.thumb, tagsOf(it),
+    paint, tag, selecting, picked.has(it.shortcode),
+  ]);
+  const old = cards.get(it.shortcode);
+  if (old && old.sig === sig) return old.li;
+  const li = card(it);
+  if (old && old.li.isConnected) old.li.replaceWith(li);
+  cards.set(it.shortcode, { sig, li });
+  return li;
+}
+
+function pick(sc, range) {
+  const on = !picked.has(sc);
+  const a = view.findIndex((it) => it.shortcode === lastPick);
+  const b = view.findIndex((it) => it.shortcode === sc);
+  const codes = range && a >= 0 ? view.slice(Math.min(a, b), Math.max(a, b) + 1).map((it) => it.shortcode) : [sc];
+  for (const c of codes) range || on ? picked.add(c) : picked.delete(c);
+  lastPick = sc;
+  render();
+}
+
+function endSelect() {
+  selecting = false;
+  picked.clear();
+  lastPick = "";
+}
+
 function card(it) {
   const li = document.createElement("li");
-  const has = paint && tagsOf(it).includes(paint);
+  const has = selecting ? picked.has(it.shortcode) : paint && tagsOf(it).includes(paint);
   li.className = "card" + (it.status === "unsaved" ? " unsaved" : "") + (has ? " picked" : "");
 
   const a = document.createElement("a");
   a.href = it.link;
   a.target = "_blank";
   a.rel = "noreferrer";
-  a.title = paint ? (has ? `Remove #${paint}` : `Add #${paint}`) : "Open the post in a new window";
+  a.title = selecting ? (has ? "Unselect" : "Select") : paint ? (has ? `Remove #${paint}` : `Add #${paint}`) : "Open the post in a new window";
   a.addEventListener("click", (e) => {
+    if (selecting) {
+      e.preventDefault();
+      pick(it.shortcode, e.shiftKey);
+      return;
+    }
     if (paint) {
       e.preventDefault();
-      if (tagsOf(it).includes(paint)) removeTag(it.shortcode, paint);
-      else addTag(it.shortcode, paint);
+      if (tagsOf(it).includes(paint)) removeTag([it.shortcode], paint);
+      else addTag([it.shortcode], paint);
       return;
     }
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return; // Ctrl+tık: yeni sekme
@@ -455,7 +518,14 @@ function card(it) {
     ok.textContent = "✓";
     li.append(ok);
   }
-  li.append(a, badges, del, tagRow(it));
+  const note = document.createElement("button");
+  note.type = "button";
+  note.className = "note" + (it.note ? "" : " none");
+  note.textContent = it.note ? it.note.replace(/\s+/g, " ") : "+ Note";
+  note.title = it.note || "Add a note";
+  note.addEventListener("click", () => editNote(it.shortcode));
+
+  li.append(a, badges, del, note, tagRow(it));
   return li;
 }
 
@@ -488,11 +558,161 @@ function render() {
   const list = sorted(filtered());
   $("#empty").hidden = items.length > 0;
   $("#count").textContent = items.length ? `${list.length} of ${items.length} posts` : "";
+  $("#selectBtn").hidden = !items.length || selecting;
+  renderSelBar();
   const un = items.filter((it) => it.status === "unsaved");
   const rm = $("#removeUnsaved");
   rm.hidden = !un.length;
   rm.textContent = `Remove ${un.length} unsaved from Grabbit`;
-  $("#grid").replaceChildren(...list.map(card));
+  const key = JSON.stringify([user, collection, tag, group, mode, $("#q").value, $("#status").value, $("#type").value, $("#sort").value]);
+  if (key !== viewKey) {
+    viewKey = key;
+    shown = PAGE;
+  }
+  view = list;
+  renderGrid();
+}
+
+// view'in ilk "shown" kadarını çizer; yerinde duran kartlara dokunmaz.
+function renderGrid() {
+  const grid = $("#grid");
+  const nodes = view.slice(0, shown).map(cardFor);
+  const keep = new Set(nodes);
+  for (const n of [...grid.children]) if (!keep.has(n)) n.remove();
+  let at = grid.firstElementChild;
+  for (const n of nodes) {
+    if (n === at) at = at.nextElementSibling;
+    else grid.insertBefore(n, at);
+  }
+  // Sayfa sonu hâlâ görünüyorsa gözlemci yeniden haber versin diye tazele.
+  moreObserver.unobserve($("#more"));
+  if (shown < view.length) moreObserver.observe($("#more"));
+}
+
+const moreObserver = new IntersectionObserver(
+  (es) => {
+    if (!es.some((e) => e.isIntersecting) || shown >= view.length) return;
+    shown += PAGE;
+    renderGrid();
+  },
+  { rootMargin: "800px" }
+);
+
+// ---- Çoklu seçim çubuğu ----
+function renderSelBar() {
+  $("#selBar").hidden = !selecting;
+  document.body.classList.toggle("selecting", selecting);
+  if (!selecting) return;
+  $("#selCount").textContent = `${picked.size} selected`;
+  $("#selAdd").disabled = $("#selRemove").disabled = !picked.size;
+  $("#tagList").replaceChildren(...allTags().map((t) => new Option(t, t)));
+}
+
+async function tagPicked(add) {
+  const t = cleanTag($("#selTag").value);
+  if (!t) return $("#selTag").focus();
+  if (!picked.size) return;
+  const codes = [...picked];
+  if (add) {
+    if (!allTags().includes(t)) await saveTagList(savedTags.concat(t));
+    await addTag(codes, t);
+  } else {
+    // Listeden düşmesin: gönderilerden çıkınca etiket "oluşturulanlar"da kalsın.
+    if (allTags().includes(t) && !savedTags.includes(t)) await saveTagList(savedTags.concat(t));
+    await removeTag(codes, t);
+  }
+  notice(add ? `Added #${t} to ${codes.length} post${codes.length === 1 ? "" : "s"}.` : `Removed #${t} from the selected posts.`);
+}
+
+// ---- Not ----
+let noteFor = "";
+function editNote(sc) {
+  const it = items.find((x) => x.shortcode === sc);
+  if (!it) return;
+  noteFor = sc;
+  $("#noteWho").textContent = it.username === "unknown" ? "this post" : "@" + it.username;
+  $("#noteText").value = it.note || "";
+  $("#noteDlg").returnValue = "";
+  $("#noteDlg").showModal();
+}
+
+// ---- Yedekle / geri yükle ----
+let noticeTimer = 0;
+function notice(text, err = false, ms = 6000) {
+  const n = $("#notice");
+  n.textContent = text;
+  n.classList.toggle("err", err);
+  clearTimeout(noticeTimer);
+  if (ms) noticeTimer = setTimeout(() => (n.textContent = ""), ms);
+}
+
+const toDataUrl = (blob) =>
+  new Promise((resolve) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = () => resolve(null);
+    r.readAsDataURL(blob);
+  });
+
+async function backup() {
+  const all = await GrabbitDB.all();
+  if (!all.length && !savedTags.length) return notice("Nothing to back up yet.");
+  notice("Preparing backup…", false, 0);
+  const parts = [GrabbitLib.header(allTags(), all.length)];
+  for (const r of all) parts.push(JSON.stringify({ ...r, thumb: r.thumb ? await toDataUrl(r.thumb) : null }) + "\n");
+  const url = URL.createObjectURL(new Blob(parts, { type: "application/x-ndjson" }));
+  const a = document.createElement("a");
+  const d = new Date();
+  const p2 = (n) => String(n).padStart(2, "0");
+  a.href = url;
+  a.download = `grabbit-library-${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}.jsonl`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  notice(`Backup of ${all.length} posts sent to your Downloads folder.`);
+}
+
+async function restore(file) {
+  notice("Restoring…", false, 0);
+  let head = null;
+  let batch = new Map();
+  let added = 0;
+  let merged = 0;
+  let bad = 0;
+  const flush = async () => {
+    const now = batch;
+    batch = new Map();
+    await GrabbitDB.modify([...now.keys()], (old, sc) => {
+      old ? merged++ : added++;
+      return GrabbitLib.mergeRecord(old, now.get(sc));
+    });
+  };
+  try {
+    for await (const line of GrabbitLib.lines(file.stream())) {
+      if (!line.trim()) continue;
+      if (!head) {
+        head = GrabbitLib.parseHeader(line);
+        continue;
+      }
+      let rec = null;
+      try {
+        rec = GrabbitLib.cleanRecord(JSON.parse(line));
+      } catch {}
+      if (!rec) {
+        bad++;
+        continue;
+      }
+      if (rec.thumb) rec.thumb = await fetch(rec.thumb).then((r) => r.blob(), () => null);
+      batch.set(rec.shortcode, rec);
+      if (batch.size >= 200) await flush();
+    }
+    if (!head) throw new Error("This isn't a Grabbit library backup.");
+    await flush();
+    await saveTagList(head.tags.reduce(GrabbitLib.addTag, savedTags));
+    notice(`Restored: ${added} added, ${merged} already in your library${bad ? `, ${bad} unreadable lines skipped` : ""}.`, false, 12000);
+  } catch (e) {
+    notice("Couldn't restore: " + (e && e.message ? e.message : e), true, 12000);
+  }
+  await chrome.storage.local.set({ libRev: Date.now() });
 }
 
 async function load() {
@@ -502,6 +722,8 @@ async function load() {
     items = [];
   }
   const live = new Set(items.map((it) => it.shortcode));
+  for (const sc of cards.keys()) if (!live.has(sc)) cards.delete(sc);
+  for (const sc of picked) if (!live.has(sc)) picked.delete(sc);
   for (const [sc, u] of thumbUrls) {
     if (!live.has(sc)) {
       URL.revokeObjectURL(u);
@@ -536,13 +758,50 @@ $("#tagStrip").addEventListener("scroll", updateArrows, { passive: true });
 window.addEventListener("resize", updateArrows);
 $("#paintDone").addEventListener("click", () => ((paint = ""), render()));
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && paint) {
+  if (e.key === "Escape" && (paint || selecting) && !$("#noteDlg").open) {
     paint = "";
+    endSelect();
     render();
   }
 });
 
-$("#q").addEventListener("input", render);
+$("#selectBtn").addEventListener("click", () => {
+  paint = "";
+  selecting = true;
+  render();
+});
+$("#selDone").addEventListener("click", () => (endSelect(), render()));
+$("#selAll").addEventListener("click", () => {
+  for (const it of view) picked.add(it.shortcode);
+  render();
+});
+$("#selBar").addEventListener("submit", (e) => {
+  e.preventDefault();
+  tagPicked(true);
+});
+$("#selRemove").addEventListener("click", () => tagPicked(false));
+
+$("#noteCancel").addEventListener("click", () => $("#noteDlg").close("cancel"));
+$("#noteDlg").addEventListener("close", () => {
+  if ($("#noteDlg").returnValue !== "save") return;
+  const note = $("#noteText").value.trim().slice(0, GrabbitLib.NOTE_MAX);
+  edit([noteFor], () => ({ note }));
+});
+
+$("#backup").addEventListener("click", () => backup().catch((e) => notice("Couldn't back up: " + e.message, true)));
+$("#restore").addEventListener("click", () => $("#restoreFile").click());
+$("#restoreFile").addEventListener("change", (e) => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (f) restore(f);
+});
+
+let qTimer = 0;
+$("#q").addEventListener("input", () => {
+  clearTimeout(qTimer);
+  qTimer = setTimeout(render, 150);
+});
+$("#type").addEventListener("change", render);
 $("#status").addEventListener("change", render);
 $("#sort").addEventListener("change", render);
 $("#removeUnsaved").addEventListener("click", () => {

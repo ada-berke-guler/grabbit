@@ -24,16 +24,19 @@ Güncellemek için: yeni sürümü indirip aynı klasörün üzerine çıkar, so
 ### Kullanım
 - Instagram'da bir post/reel, story, highlight ya da profil aç.
 - Eklenti ikonuna tıkla, `Alt+Shift+S`'ye bas ya da postun sağ üst köşesindeki **⬇** butonunu kullan.
-- İstediğin medyaları seç → **İndir**.
+- İstediğin medyaları seç → **Download**.
 - Dosyalar `İndirilenler/Grabbit/<kullanıcı adı>/` içine iner. Listeden kendi klasörünü de oluşturup seçebilirsin.
-- **Sepet modu:** postların üstüne **+** butonu gelir; kaydırırken postları ekle, sonra hepsini tek seferde indir.
-- **Yeniden adlandır** ve **Açıklamayı kaydet** (`.txt`) seçenekleri popup'tadır.
+- **Cart mode** (sepet): postların üstüne **+** butonu gelir; kaydırırken postları ekle, sonra hepsini tek seferde indir. Popup'ı kapatsan da indirme sürer.
+- **Rename** (yeniden adlandır) ve **Save caption** (açıklamayı `.txt` olarak kaydet) seçenekleri popup'tadır.
+- **Library** (kütüphane): Instagram'da kaydettiğin postları bu bilgisayarda etiket ve notlarla düzenle. Ayrıntılar: [extension/README.md](extension/README.md).
+
+> Arayüz İngilizcedir. Eklentiyi kaldırmadan ya da klasörünü taşımadan önce kütüphaneyi **Back up** ile yedekle; yoksa kaybolur.
 
 > Chrome ayarlarında "Her dosyanın nereye kaydedileceğini sor" açıksa her dosya için pencere çıkar; kapatman önerilir.
 
 ### Gizlilik
 - Eklenti Instagram'a kendisi istek atmaz; sadece sayfanın zaten yüklediği veriyi okur ve dosyayı Instagram'ın CDN'inden indirir.
-- Hiçbir sunucuya veri göndermez, hesap bilgisi istemez. Ayarların (klasörler, sepet vb.) sadece senin tarayıcında (`chrome.storage.local`) saklanır.
+- Hiçbir sunucuya veri göndermez, hesap bilgisi istemez. Ayarların, sepetin ve kütüphanen sadece senin tarayıcında saklanır.
 
 ### Sorumluluk reddi
 Instagram veya Meta ile bağlantılı değildir. İndirilen içeriğin hakları sahibine aittir; kişisel kullanım dışında paylaşmadan önce izin almak kullanıcının sorumluluğundadır.
@@ -55,16 +58,19 @@ To update: download the new version, extract it over the same folder, then press
 ### Usage
 - Open a post/reel, story, highlight or profile on Instagram.
 - Click the extension icon, press `Alt+Shift+S`, or use the **⬇** button in the top-right corner of a post.
-- Select the media you want → **İndir** (Download).
+- Select the media you want → **Download**.
 - Files are saved to `Downloads/Grabbit/<username>/`. You can also create and pick your own folders.
-- **Cart mode:** adds a **+** button to posts; collect posts while scrolling, then download them all at once.
+- **Cart mode:** adds a **+** button to posts; collect posts while scrolling, then download them all at once. Downloads continue if you close the popup.
 - **Rename** and **Save caption** (`.txt`) options are in the popup.
+- **Library:** organize your Instagram saved posts on this computer with tags and notes. Details: [extension/README.md](extension/README.md).
 
-> The interface is in Turkish. If Chrome's "Ask where to save each file" setting is on, you'll get a dialog for every file; turning it off is recommended.
+> Before removing the extension or moving its folder, use **Back up** in the library; otherwise the library is lost.
+
+> If Chrome's "Ask where to save each file" setting is on, you'll get a dialog for every file; turning it off is recommended.
 
 ### Privacy
 - The extension never sends its own requests to Instagram; it only reads data the page has already loaded and downloads files from Instagram's CDN.
-- It sends no data to any server and never asks for account details. Your settings (folders, cart, etc.) stay in your own browser (`chrome.storage.local`).
+- It sends no data to any server and never asks for account details. Your settings, cart and library stay in your own browser.
 
 ### Disclaimer
 Not affiliated with Instagram or Meta. Downloaded content belongs to its owners; you are responsible for getting permission before sharing it beyond personal use.

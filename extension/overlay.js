@@ -46,7 +46,7 @@
   let cartOn = false;
   let cart = [];
   let host, layer, fab, fabCount, toastEl, toastTimer;
-  const pool = new Map(); // shortcode -> { el, dl, add }
+  const pool = new Map(); // shortcode -> { el, dl, add, cartState, pos }
 
   // ---------- Yardımcılar ----------
   const alive = () => {
@@ -189,7 +189,7 @@
       });
     }
     layer.append(el);
-    return { el, dl, add, cartState: null };
+    return { el, dl, add, cartState: null, pos: "" };
   }
 
   function draw() {
@@ -220,8 +220,11 @@
       const x = Math.round(rect.right - w - 10);
       const y = Math.round(Math.max(rect.top + 10, 8));
       const fits = y + 34 <= rect.bottom - 6 && x >= rect.left;
+      const pos = fits ? `translate(${x}px, ${y}px)` : "";
+      if (g.pos === pos && g.el.hidden === !fits) continue;
+      g.pos = pos;
       g.el.hidden = !fits;
-      g.el.style.transform = `translate(${x}px, ${y}px)`;
+      if (fits) g.el.style.transform = pos;
     }
     for (const [sc, g] of pool) {
       if (live.has(sc)) continue;
@@ -237,12 +240,44 @@
 
   let queued = false;
   function schedule() {
-    if (queued || !layer) return;
+    if (queued || !layer || document.hidden) return; // arka plandaki sekmede çizme
     queued = true;
     requestAnimationFrame(() => {
       queued = false;
       draw();
     });
+  }
+
+  // Sayfa değişiklikleri: medya/post/pencere ekleyip çıkaranlar hemen (en sık 120 ms'de bir),
+  // kalanlar (sayaç, yazı vb.; yerleşimi biraz kaydırabilir) seyrek çizilir. Tek zamanlayıcı kullanılır.
+  const MEDIA = 'article, img, video, [role="dialog"]';
+  const FAST_MS = 120;
+  const SLOW_MS = 600;
+  let timer = 0;
+  let timerAt = 0;
+
+  const hasMedia = (nodes) => {
+    for (const n of nodes) if (n.nodeType === 1 && (n.matches(MEDIA) || n.querySelector(MEDIA))) return true;
+    return false;
+  };
+
+  function later(ms) {
+    const at = performance.now() + ms;
+    if (timer) {
+      if (timerAt <= at) return;
+      clearTimeout(timer);
+    }
+    timerAt = at;
+    timer = setTimeout(() => {
+      timer = 0;
+      schedule();
+    }, ms);
+  }
+
+  function onMutations(list) {
+    if (document.hidden) return;
+    if (timer && timerAt - performance.now() <= FAST_MS) return; // hızlı çizim zaten sırada
+    later(list.some((m) => hasMedia(m.addedNodes) || hasMedia(m.removedNodes)) ? FAST_MS : SLOW_MS);
   }
 
   // ---------- Başlangıç ----------
@@ -265,13 +300,8 @@
 
     addEventListener("scroll", schedule, { capture: true, passive: true });
     addEventListener("resize", schedule, { passive: true });
-    let last = 0;
-    new MutationObserver(() => {
-      const now = performance.now();
-      if (now - last < 120) return void setTimeout(schedule, 130);
-      last = now;
-      schedule();
-    }).observe(document.body || document.documentElement, { childList: true, subtree: true });
+    document.addEventListener("visibilitychange", schedule);
+    new MutationObserver(onMutations).observe(document.body || document.documentElement, { childList: true, subtree: true });
     schedule();
   }
 

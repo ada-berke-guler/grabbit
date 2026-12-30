@@ -83,11 +83,13 @@ async function startOne(url, filename, label) {
 
 // folder: kullanıcı adı ya da kullanıcının oluşturduğu klasör adı (tek seviye).
 // caption: { name, text } — isteğe bağlı açıklama dosyası (.txt).
-async function runDownloads({ folder: sub, username, files, caption }) {
+// onFile: her dosya bitince (başarılı ya da değil) çağrılır.
+async function runDownloads({ folder: sub, username, files, caption }, onFile = () => {}) {
   const folder = `${ROOT}/${safeSegment(sub || username, "unknown")}`;
   const errors = [];
   const pending = [];
   const list = Array.isArray(files) ? files : [];
+  const tracked = (p) => p.then((r) => (onFile(), r));
 
   for (let i = 0; i < list.length; i++) {
     const f = list[i] || {};
@@ -97,21 +99,23 @@ async function runDownloads({ folder: sub, username, files, caption }) {
       u = new URL(f.url);
     } catch {
       errors.push(`${name}: invalid URL`);
+      onFile();
       continue;
     }
     if (u.protocol !== "https:" || !ALLOWED_HOST.test(u.hostname)) {
       errors.push(`${name}: host not allowed`);
+      onFile();
       continue;
     }
     const ext = /^[a-z0-9]{2,5}$/.test(f.ext) ? f.ext.replace(JPEG_ALIASES, "jpg") : "bin";
-    pending.push((await startOne(u.href, `${folder}/${name}.${ext}`, name)).done);
+    pending.push(tracked((await startOne(u.href, `${folder}/${name}.${ext}`, name)).done));
     if (i < list.length - 1) await sleep(GAP_MS);
   }
 
   if (caption && typeof caption.text === "string") {
     const name = safeSegment(caption.name, "caption");
     const url = "data:text/plain;charset=utf-8," + encodeURIComponent("﻿" + caption.text.slice(0, MAX_CAPTION));
-    pending.push((await startOne(url, `${folder}/${name}.txt`, `${name}.txt`)).done);
+    pending.push(tracked((await startOne(url, `${folder}/${name}.txt`, `${name}.txt`)).done));
   }
 
   // Başlatılan tüm indirmelerin gerçekten bitmesini bekle.
@@ -122,6 +126,89 @@ async function runDownloads({ folder: sub, username, files, caption }) {
     else errors.push(r.error);
   }
   return { ok, errors, folder };
+}
+
+// ---------- İndirme işi ----------
+// Popup kapanınca popup'taki kod da ölür; bu yüzden tüm liste burada yürür. Popup sadece işi
+// başlatır ve durumu chrome.storage.session "job" kaydından izler.
+// job: { id, state: "running"|"done"|"interrupted", fromCart, total, finished, ok, errors[], folders[] }
+let job = null;
+
+// Service worker iş sürerken öldüyse kayıt "running" kalır; açılışta yarıda kaldı diye işaretle.
+// Sepetten sadece inen gönderiler silindiği için kalanlar tekrar indirilebilir.
+const jobReady = chrome.storage.session
+  .get("job")
+  .then(async ({ job: old }) => {
+    if (!old || old.state !== "running") return;
+    await chrome.storage.session.set({ job: { ...old, state: "interrupted" } });
+    badge("!");
+  })
+  .catch(() => {});
+
+function badge(text) {
+  chrome.action.setBadgeBackgroundColor({ color: text === "!" ? "#d33a5c" : "#4f2ff0" }).catch(() => {});
+  chrome.action.setBadgeText({ text }).catch(() => {});
+}
+
+let jobWrites = Promise.resolve();
+function publishJob() {
+  const copy = { ...job, errors: job.errors.slice(0, 50), folders: [...job.folders] };
+  if (copy.state === "running") badge(String(copy.total - copy.finished));
+  else badge(copy.errors.length ? "!" : "✓");
+  jobWrites = jobWrites.then(() => chrome.storage.session.set({ job: copy })).catch(() => {});
+  return jobWrites;
+}
+
+async function dropFromCart(shortcode) {
+  const { cart } = await chrome.storage.local.get({ cart: [] });
+  if (Array.isArray(cart)) await chrome.storage.local.set({ cart: cart.filter((p) => p && p.shortcode !== shortcode) });
+}
+
+async function startJob(msg) {
+  await jobReady;
+  if (job && job.state === "running") return { ok: false, error: "busy" };
+  const groups = (Array.isArray(msg.groups) ? msg.groups : []).filter((g) => g && Array.isArray(g.files) && g.files.length);
+  if (!groups.length) return { ok: false, error: "nothing to download" };
+  job = {
+    id: Date.now(),
+    state: "running",
+    fromCart: !!msg.fromCart,
+    total: groups.reduce((n, g) => n + g.files.length + (g.caption ? 1 : 0), 0),
+    finished: 0,
+    ok: 0,
+    errors: [],
+    folders: [],
+  };
+  const id = job.id;
+  await publishJob();
+  runJob(groups);
+  return { ok: true, id };
+}
+
+async function runJob(groups) {
+  // Büyük bir video inerken olay gelmezse Chrome worker'ı 30 sn'de kapatır; iş bitene kadar uyanık tut.
+  const awake = setInterval(() => chrome.runtime.getPlatformInfo().catch(() => {}), 20_000);
+  try {
+    for (const g of groups) {
+      try {
+        const res = await runDownloads(g, () => {
+          job.finished++;
+          publishJob();
+        });
+        job.ok += res.ok;
+        job.errors.push(...res.errors);
+        const name = res.folder.slice(ROOT.length + 1);
+        if (!job.folders.includes(name)) job.folders.push(name);
+        if (job.fromCart && !res.errors.length) await dropFromCart(g.shortcode);
+      } catch (e) {
+        job.errors.push(`${g.folder}: ${errText(e)}`);
+      }
+    }
+  } finally {
+    clearInterval(awake);
+    job.state = "done";
+    await publishJob();
+  }
 }
 
 // Post üstündeki butondan / sepet butonundan: popup'ı aç, ne gösterileceğini bırak.
@@ -167,15 +254,25 @@ async function makeThumb(url) {
   }
 }
 
+// fn'i en fazla n tanesi aynı anda olacak şekilde çalıştır.
+async function mapLimit(list, n, fn) {
+  let i = 0;
+  const worker = async () => {
+    while (i < list.length) await fn(list[i++]);
+  };
+  await Promise.all(Array.from({ length: Math.min(n, list.length) }, worker));
+}
+
+const THUMB_PARALLEL = 4;
 const bump = () => chrome.storage.local.set({ libRev: Date.now() }).catch(() => {});
 
 async function libAdd(entries) {
   const list = (Array.isArray(entries) ? entries : []).filter((e) => e && SC_OK.test(e.shortcode)).slice(0, 60);
   const thumbs = new Map();
-  for (const e of list) {
+  await mapLimit(list, THUMB_PARALLEL, async (e) => {
     const old = await GrabbitDB.get(e.shortcode);
     if (!old || !old.thumb) thumbs.set(e.shortcode, await makeThumb(e.thumbUrl));
-  }
+  });
   const now = Date.now();
   const byCode = new Map(list.map((e) => [e.shortcode, e]));
   let added = 0;
@@ -186,6 +283,7 @@ async function libAdd(entries) {
     const cols = new Set((old && old.collections) || []);
     if (e.collection) cols.add(str(e.collection, 80));
     return {
+      ...old, // not gibi burada bilinmeyen alanlar korunsun
       shortcode: sc,
       link: `https://www.instagram.com/p/${sc}/`,
       username,
@@ -193,7 +291,7 @@ async function libAdd(entries) {
       takenAt: Number(e.takenAt) || (old && old.takenAt) || null,
       caption: str(e.caption, 2000) || (old && old.caption) || "",
       type: ["image", "video", "carousel"].includes(e.type) ? e.type : (old && old.type) || "image",
-      count: Math.max(1, Math.min(20, Number(e.count) || 1)),
+      count: Math.max(1, Math.min(20, Number(e.count) || (old && old.count) || 1)),
       collections: [...cols],
       tags: (old && old.tags) || [],
       thumb: (old && old.thumb) || thumbs.get(sc) || null,
@@ -203,7 +301,7 @@ async function libAdd(entries) {
     };
   });
   bump();
-  return { ok: true, added, updated: list.length - added };
+  return { ok: true, added, updated: byCode.size - added };
 }
 
 // Kayıt/kayıttan çıkarma olayı (kullanıcı Instagram'da düğmeye bastı) ya da
@@ -241,8 +339,21 @@ async function libStatus(list) {
   return { ok: true, changed };
 }
 
+// keys: kütüphanedeki gönderiler. collection verilirse inCollection: bunlardan o koleksiyonda olduğu
+// bilinenler (panel, kütüphanede olup koleksiyon adı eksik olanları da ekleyebilsin).
+async function libKeys({ collection }) {
+  const col = str(collection, 80);
+  if (!col) return { ok: true, keys: await GrabbitDB.keys() };
+  const all = await GrabbitDB.all();
+  return {
+    ok: true,
+    keys: all.map((r) => r.shortcode),
+    inCollection: all.filter((r) => (r.collections || []).includes(col)).map((r) => r.shortcode),
+  };
+}
+
 const LIB = {
-  "grabbit:libKeys": () => GrabbitDB.keys().then((keys) => ({ ok: true, keys })),
+  "grabbit:libKeys": (msg) => libKeys(msg),
   "grabbit:libAdd": (msg) => libAdd(msg.entries),
   "grabbit:libStatus": (msg) => libStatus(msg.list),
   "grabbit:getZoom": (_msg, sender) =>
@@ -286,8 +397,12 @@ chrome.runtime.onMessage.addListener((msg, sender, send) => {
     openFor(sender.tab, msg).then(send, (e) => send({ ok: false, error: errText(e) }));
     return true;
   }
-  if (msg.type !== "grabbit:download") return;
+  if (msg.type !== "grabbit:download" && msg.type !== "grabbit:job") return;
   if (sender.id !== chrome.runtime.id || !String(sender.url || "").startsWith(chrome.runtime.getURL(""))) return;
+  if (msg.type === "grabbit:job") {
+    startJob(msg).then(send, (e) => send({ ok: false, error: errText(e) }));
+    return true;
+  }
   runDownloads(msg).then(send, (e) => send({ ok: 0, errors: [String(e)] }));
   return true;
 });

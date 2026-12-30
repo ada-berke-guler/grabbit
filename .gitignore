@@ -4,6 +4,7 @@
 !/README.md
 !/LICENSE
 !/extension/
+!/tests/
 
 # Eklenti paketleme anahtarları ve paketler asla yüklenmesin
 *.pem

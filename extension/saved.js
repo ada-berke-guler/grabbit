@@ -69,6 +69,9 @@
 
   let host, panel, pill, grid, sub, go, au, lib, toastEl, toastTimer;
   let have = new Set(); // kütüphanedeki shortcode'lar
+  let inCol = new Set(); // bunlardan açık koleksiyonda olduğu bilinenler
+  let keysFor = null; // have/inCol hangi koleksiyon için yüklendi (null: yüklenmedi)
+  let loadingKeys = false;
   let tiles = []; // [{ sc, img }]
   let collapsed = false;
   let enabled = false; // popup'taki "Saved panel" anahtarı
@@ -124,9 +127,12 @@
     return out;
   }
 
+  // Eklenecek mi: kütüphanede yok ya da var ama bu koleksiyonun adı eksik.
+  const needs = (t, collection) => keysFor === collection && (!have.has(t.sc) || (!!collection && !inCol.has(t.sc)));
+
   function entryFor(t, collection) {
     const s = core.postSetFor(t.sc);
-    if (!s) return { shortcode: t.sc, username: "unknown", thumbUrl: t.img, collection, type: "image", count: 1 };
+    if (!s) return { shortcode: t.sc, username: "unknown", thumbUrl: t.img, collection };
     const first = s.items[0] || {};
     return {
       shortcode: s.shortcode,
@@ -155,8 +161,12 @@
     }
     mount();
     host.style.display = "";
+    const col = r ? r.collection : "";
+    if (r && keysFor !== col && !loadingKeys) refreshKeys();
+    const ready = keysFor === col;
     tiles = visibleTiles();
-    const fresh = tiles.filter((t) => !have.has(t.sc));
+    const fresh = tiles.filter((t) => needs(t, col));
+    const freshSet = new Set(fresh.map((t) => t.sc));
 
     panel.hidden = collapsed;
     pill.hidden = !collapsed;
@@ -168,22 +178,23 @@
       : "Scrolls to posts not in Grabbit yet, zooms the tab to 25% and adds 18 at a time until you stop it.";
 
     const key =
-      tiles.map((t) => t.sc + (have.has(t.sc) ? "1" : "0")).join(",") + "|" + busy + "|" + (auto ? auto.phase + auto.saved : "");
+      tiles.map((t) => t.sc + (freshSet.has(t.sc) ? "0" : "1")).join(",") + "|" + ready + busy + "|" + (auto ? auto.phase + auto.saved : "");
     if (key === lastKey) return;
     lastKey = key;
 
     grid.replaceChildren(
       ...tiles.map((t) => {
         const d = document.createElement("div");
-        d.className = "t" + (have.has(t.sc) ? " have" : "");
-        d.title = have.has(t.sc) ? "Already in Grabbit" : "Not in Grabbit yet";
+        const done = ready && !freshSet.has(t.sc);
+        d.className = "t" + (done ? " have" : "");
+        d.title = done ? "Already in Grabbit" : have.has(t.sc) ? "In Grabbit, but not under this collection yet" : "Not in Grabbit yet";
         if (t.img) {
           const i = document.createElement("img");
           i.src = t.img;
           i.alt = "";
           d.append(i);
         }
-        if (have.has(t.sc)) {
+        if (done) {
           const c = document.createElement("span");
           c.className = "ck";
           c.innerHTML = CHECK;
@@ -199,14 +210,14 @@
       : tiles.length
         ? `${tiles.length} on screen · ${fresh.length} new`
         : "Open a collection (e.g. All posts) to see posts here.";
-    go.textContent = busy ? "Saving…" : fresh.length ? `Save ${fresh.length} to Grabbit` : "All on screen are in Grabbit";
+    go.textContent = busy ? "Saving…" : !ready ? "Loading…" : fresh.length ? `Save ${fresh.length} to Grabbit` : "All on screen are in Grabbit";
     go.setAttribute("aria-disabled", String(busy || !!auto || !fresh.length));
     lib.textContent = `Open library (${have.size})`;
   }
 
   let queued = false;
   function schedule() {
-    if (queued) return;
+    if (queued || (!enabled && !auto && !host)) return; // panel kapalıyken hiç çalışma
     queued = true;
     setTimeout(() => {
       queued = false;
@@ -214,11 +225,28 @@
     }, 150);
   }
 
+  let reloadKeys = false; // yükleme sürerken kütüphane yine değişti
   async function refreshKeys() {
+    if (loadingKeys) {
+      reloadKeys = true;
+      return;
+    }
+    const r = savedRoute();
+    if (!r) return;
+    loadingKeys = true;
+    reloadKeys = false;
     try {
-      const res = await send({ type: "grabbit:libKeys" });
-      if (res && res.ok) have = new Set(res.keys);
-    } catch {}
+      const res = await send({ type: "grabbit:libKeys", collection: r.collection });
+      if (res && res.ok) {
+        have = new Set(res.keys);
+        inCol = new Set(res.inCollection || []);
+        keysFor = r.collection;
+      } else await sleep(2000);
+    } catch {
+      await sleep(2000); // hata sürerse sürekli deneme
+    }
+    loadingKeys = false;
+    if (reloadKeys) return refreshKeys();
     lastKey = "";
     schedule();
   }
@@ -228,15 +256,18 @@
     const entries = list.map((t) => entryFor(t, collection));
     const res = await send({ type: "grabbit:libAdd", entries });
     if (!res || !res.ok) throw new Error((res && res.error) || "failed");
-    for (const e of entries) have.add(e.shortcode);
+    for (const e of entries) {
+      have.add(e.shortcode);
+      if (collection && keysFor === collection) inCol.add(e.shortcode);
+    }
     return entries;
   }
 
   async function saveVisible() {
     if (busy || auto) return;
     const r = savedRoute();
-    const fresh = tiles.filter((t) => !have.has(t.sc));
-    if (!r || !fresh.length) return;
+    const fresh = r ? tiles.filter((t) => needs(t, r.collection)) : [];
+    if (!fresh.length) return;
     busy = true;
     draw();
     try {
@@ -306,7 +337,12 @@
           continue;
         }
 
-        const fresh = visibleTiles().filter((t) => !have.has(t.sc));
+        if (keysFor !== r.collection) {
+          if (!loadingKeys) refreshKeys();
+          await pause(400);
+          continue;
+        }
+        const fresh = visibleTiles().filter((t) => needs(t, r.collection));
         if (fresh.length) {
           if (auto.phase === "seek") {
             // Yeni gönderilere geldik: sekmeyi küçült, sayfa yerleşsin.
@@ -449,7 +485,10 @@
     }, () => {});
     chrome.storage.onChanged.addListener((ch, area) => {
       if (area !== "local") return;
-      if (ch.libRev) refreshKeys();
+      if (ch.libRev) {
+        if (enabled && savedRoute()) refreshKeys();
+        else keysFor = null; // panel açılınca yeniden yüklenir
+      }
       if (ch.savedPanelOn) {
         enabled = !!ch.savedPanelOn.newValue;
         if (!enabled) stopAuto("user");
@@ -458,7 +497,6 @@
         schedule();
       }
     });
-    refreshKeys();
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
