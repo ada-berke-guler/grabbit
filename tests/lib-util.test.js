@@ -2,7 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { run, plain } = require("./helpers");
-const L = run(["lib-util.js"], { TextDecoderStream }, "GrabbitLib").__x.GrabbitLib;
+const L = run(["lib-util.js"], { TextDecoderStream, TextDecoder }, "GrabbitLib").__x.GrabbitLib;
 
 test("tags: rename, merge without duplicates, ignore case", () => {
   assert.deepEqual(plain(L.renameTag(["a", "b", "c"], "b", "x")), ["a", "x", "c"]);
@@ -42,4 +42,41 @@ test("restore never overwrites your notes or drops your tags", () => {
   const m = plain(L.mergeRecord(mine, rec));
   assert.deepEqual([m.tags, m.note, m.status, m.addedAt], [["mine", "t"], "my note", "saved", 10]);
   assert.equal(L.mergeRecord(null, rec), rec);
+});
+
+const mangle = (t) => Buffer.from(t, "utf8").toString("latin1");
+const igRow = (url, caption, username, timestamp) => ({
+  timestamp,
+  media: [],
+  label_values: [
+    { label: "URL", value: url, href: url },
+    { label: "x", value: mangle(caption) },
+    { label: "y", value: "" },
+    { title: "tags", dict: [{ title: "", dict: [{ label: "Ad", value: "food" }] }] },
+    { title: "owner", dict: [{ title: "", dict: [{ value: "" }, { value: "Name" }, { value: username }] }] },
+    { title: "partner", dict: [] },
+  ],
+});
+
+test("Instagram export: reads posts, fixes text, derives id and date", () => {
+  const { records, skipped } = plain(
+    L.parseInstagramExport([
+      igRow("https://www.instagram.com/reel/Dhn60ooAkIQ/", "Açıklama 🎉", "elton.veli", 1798816641),
+      igRow("https://www.instagram.com/p/BmJTkKDBofr/", "", "a_b", 1533579765),
+      igRow("https://evil.example/p/BmJTkKDBofr/", "", "a_b", 1),
+    ])
+  );
+  assert.equal(skipped, 1);
+  const [a, b] = records;
+  assert.deepEqual([a.shortcode, a.username, a.caption, a.type, a.addedAt], ["Dhn60ooAkIQ", "elton.veli", "Açıklama 🎉", "video", 1798816641000]);
+  assert.equal(a.mediaId, "4064475892456505872");
+  assert.ok(a.takenAt < 1798816641 && a.takenAt > 1798816641 - 86400);
+  assert.deepEqual([b.type, b.caption, b.status, b.statusAt], ["image", "", "saved", 1798816641000]);
+  assert.throws(() => L.parseInstagramExport({ a: 1 }), /No saved posts/);
+});
+
+test("Instagram import keeps tags, notes and previews, takes the saved date from the file", () => {
+  const file = { ...rec, type: "image", tags: [], note: "", thumb: null, addedAt: 99, statusAt: 100, status: "saved" };
+  const m = plain(L.importRecord(rec, file));
+  assert.deepEqual([m.tags, m.note, m.thumb, m.type, m.addedAt, m.status], [["t"], "n", rec.thumb, "video", 99, "saved"]);
 });

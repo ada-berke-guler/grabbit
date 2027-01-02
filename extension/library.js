@@ -335,6 +335,9 @@ function sorted(list) {
   return list.sort((a, b) => k * (f(a) - f(b)));
 }
 
+// Binlerce hesap/hashtag olabilir: listeyi parça parça çiz.
+const SIDE_PAGE = 200;
+const sideShown = new Map(); // liste id'si -> çizilecek satır sayısı
 function sideList(el, entries, current, onPick, allLabel, prefix = "", decorate = null) {
   const make = (value, label, n) => {
     const li = document.createElement("li");
@@ -353,7 +356,22 @@ function sideList(el, entries, current, onPick, allLabel, prefix = "", decorate 
     li.append(b);
     return li;
   };
-  el.replaceChildren(...(allLabel ? [make("", allLabel, items.length)] : []), ...entries.map(([v, n]) => make(v, v === "unknown" && prefix === "@" ? "(unknown)" : prefix + v, n)));
+  const max = sideShown.get(el.id) || SIDE_PAGE;
+  const part = entries.filter(([v], i) => i < max || v === current);
+  const rows = part.map(([v, n]) => make(v, v === "unknown" && prefix === "@" ? "(unknown)" : prefix + v, n));
+  if (entries.length > part.length) {
+    const li = document.createElement("li");
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = `Show more (${entries.length - part.length} left)`;
+    b.addEventListener("click", () => {
+      sideShown.set(el.id, max + SIDE_PAGE);
+      renderSide();
+    });
+    li.append(b);
+    rows.push(li);
+  }
+  el.replaceChildren(...(allLabel ? [make("", allLabel, items.length)] : []), ...rows);
 }
 
 function counts(pick) {
@@ -654,21 +672,80 @@ const toDataUrl = (blob) =>
     r.readAsDataURL(blob);
   });
 
+async function backupFile(all) {
+  const parts = [GrabbitLib.header(allTags(), all.length)];
+  for (const r of all) parts.push(JSON.stringify({ ...r, thumb: r.thumb ? await toDataUrl(r.thumb) : null }) + "\n");
+  const url = URL.createObjectURL(new Blob(parts, { type: "application/x-ndjson" }));
+  const d = new Date();
+  const p2 = (n) => String(n).padStart(2, "0");
+  return { url, name: `grabbit-library-${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}.jsonl` };
+}
+
 async function backup() {
   const all = await GrabbitDB.all();
   if (!all.length && !savedTags.length) return notice("Nothing to back up yet.");
   notice("Preparing backup…", false, 0);
-  const parts = [GrabbitLib.header(allTags(), all.length)];
-  for (const r of all) parts.push(JSON.stringify({ ...r, thumb: r.thumb ? await toDataUrl(r.thumb) : null }) + "\n");
-  const url = URL.createObjectURL(new Blob(parts, { type: "application/x-ndjson" }));
+  const { url, name } = await backupFile(all);
   const a = document.createElement("a");
-  const d = new Date();
-  const p2 = (n) => String(n).padStart(2, "0");
   a.href = url;
-  a.download = `grabbit-library-${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}.jsonl`;
+  a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
   notice(`Backup of ${all.length} posts sent to your Downloads folder.`);
+}
+
+// Yedeği indirir ve dosya diske tamamen yazılana kadar bekler; yazılamazsa hata verir.
+async function backupAndWait(all) {
+  const { url, name } = await backupFile(all);
+  try {
+    const id = await chrome.downloads.download({ url, filename: name, conflictAction: "uniquify", saveAs: false });
+    for (;;) {
+      const [d] = await chrome.downloads.search({ id });
+      if (d && d.state === "complete") return;
+      if (!d || d.state === "interrupted") throw new Error("the backup file couldn't be saved, so nothing was changed.");
+      await new Promise((r) => setTimeout(r, 300));
+    }
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+// Instagram'ın verdiği saved_posts.json: kütüphane dosyadaki gönderilerden oluşur, dosyada olmayanlar çıkar.
+async function importInstagram(file) {
+  try {
+    notice("Reading file…", false, 0);
+    let data;
+    try {
+      data = JSON.parse(await file.text());
+    } catch {
+      throw new Error("this isn't a valid JSON file.");
+    }
+    const { records, skipped } = GrabbitLib.parseInstagramExport(data);
+    const codes = new Set(records.map((r) => r.shortcode));
+    const all = await GrabbitDB.all();
+    const gone = all.filter((it) => !codes.has(it.shortcode));
+    const marked = gone.filter((it) => tagsOf(it).length || it.note).length;
+    const ask =
+      `Replace your library with the ${records.length} posts in this file?\n\n` +
+      (all.length
+        ? `${all.length - gone.length} posts you already have keep their tags, notes and previews.\n` +
+          `${gone.length} posts that aren't in the file will be removed from Grabbit` +
+          (marked ? ` (${marked} of them have tags or notes)` : "") +
+          `.\n\nA backup is saved to Downloads first. `
+        : "") +
+      "Nothing changes on Instagram.";
+    if (!confirm(ask)) return notice("Import cancelled.");
+    if (all.length) {
+      notice("Saving a backup first…", false, 0);
+      await backupAndWait(all);
+    }
+    notice("Importing…", false, 0);
+    await GrabbitDB.replaceAll(records, GrabbitLib.importRecord);
+    await chrome.storage.local.set({ libRev: Date.now() });
+    notice(`Imported ${records.length} posts${skipped ? `, ${skipped} entries skipped` : ""}.`, false, 12000);
+  } catch (e) {
+    notice("Couldn't import: " + (e && e.message ? e.message : e), true, 12000);
+  }
 }
 
 async function restore(file) {
@@ -794,6 +871,13 @@ $("#restoreFile").addEventListener("change", (e) => {
   const f = e.target.files[0];
   e.target.value = "";
   if (f) restore(f);
+});
+
+$("#import").addEventListener("click", () => $("#importFile").click());
+$("#importFile").addEventListener("change", (e) => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (f) importInstagram(f);
 });
 
 let qTimer = 0;

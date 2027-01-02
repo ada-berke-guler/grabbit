@@ -86,6 +86,61 @@ const GrabbitLib = (() => {
     };
   }
 
+  // ---- Instagram "bilgilerini indir" dosyası (saved_posts.json) ----
+  // Instagram UTF-8 baytlarını tek tek \u00xx olarak yazar; geri çevir.
+  function fixText(s) {
+    if (typeof s !== "string") return "";
+    if (!/[\u0080-\u00ff]/.test(s) || /[^\u0000-\u00ff]/.test(s)) return s;
+    return new TextDecoder().decode(Uint8Array.from(s, (c) => c.charCodeAt(0)));
+  }
+
+  // Gönderi kodunun ilk 11 karakteri medya kimliğidir; kimliğin üst bitleri de yüklenme zamanıdır.
+  const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  function idFromCode(sc) {
+    let n = 0n;
+    for (const c of sc.slice(0, 11)) n = n * 64n + BigInt(B64.indexOf(c));
+    return { mediaId: String(n), takenAt: Math.floor((Number(n >> 23n) + 1314220021721) / 1000) };
+  }
+
+  // Alan adları hesabın dilinde gelir ("Açıklama", "Caption"…); bu yüzden ada değil yapıya bakılır.
+  function parseInstagramExport(data) {
+    const rows = Array.isArray(data) ? data : [];
+    const byCode = new Map();
+    let skipped = 0;
+    for (const row of rows) {
+      const vals = row && Array.isArray(row.label_values) ? row.label_values.filter(Boolean) : [];
+      const m = vals.map((v) => /^https:\/\/www\.instagram\.com\/(p|reel|tv)\/([A-Za-z0-9_-]+)\/?$/.exec(v.href || "")).find(Boolean);
+      if (!m || !SC_OK.test(m[2])) {
+        skipped++;
+        continue;
+      }
+      // Sahibi: tek kişilik grup, içinde üç alan (adres, ad, kullanıcı adı). Konu etiketlerinde tek alan var.
+      const groups = vals.map((v) => v.dict && v.dict[0] && v.dict[0].dict).filter(Array.isArray);
+      const owner = groups.find((g) => g.length === 3);
+      const username = owner ? fixText(owner[2].value) : "";
+      const text = vals.find((v) => !v.href && typeof v.value === "string" && v.value);
+      const addedAt = (Number(row.timestamp) || 0) * 1000;
+      const rec = cleanRecord({
+        shortcode: m[2],
+        username: /^[A-Za-z0-9._]{1,30}$/.test(username) ? username : "",
+        caption: text ? fixText(text.value) : "",
+        type: m[1] === "p" ? "image" : "video",
+        addedAt,
+        ...idFromCode(m[2]),
+      });
+      if (!byCode.has(rec.shortcode)) byCode.set(rec.shortcode, rec);
+    }
+    const records = [...byCode.values()];
+    if (!records.length) throw new Error("No saved posts found. Choose saved_posts.json from your Instagram download.");
+    // Dosya alındığında hepsi kayıtlıydı: durum zamanı olarak en yeni kaydı kullan.
+    const asOf = records.reduce((n, r) => Math.max(n, r.addedAt), 0);
+    for (const r of records) r.statusAt = asOf;
+    return { records, skipped };
+  }
+
+  // Kütüphanede zaten olan gönderinin etiketi, notu, önizlemesi kalır; kaydedilme tarihi dosyadan gelir.
+  const importRecord = (old, rec) => (old ? { ...mergeRecord(old, rec), addedAt: rec.addedAt } : rec);
+
   // Akışı satır satır verir (dosyanın tamamını belleğe almadan).
   async function* lines(stream) {
     const reader = stream.pipeThrough(new TextDecoderStream()).getReader();
@@ -105,5 +160,5 @@ const GrabbitLib = (() => {
     if (last) yield last;
   }
 
-  return { NOTE_MAX, TAG_MAX, addTag, dropTag, renameTag, header, parseHeader, cleanRecord, mergeRecord, lines, sameTag: same };
+  return { NOTE_MAX, TAG_MAX, addTag, dropTag, renameTag, header, parseHeader, cleanRecord, mergeRecord, parseInstagramExport, importRecord, lines, sameTag: same };
 })();

@@ -66,6 +66,15 @@ const GrabbitDB = (() => {
         return n;
       });
     },
+    // Kütüphaneyi verilen kayıtlarla değiştirir (tek işlem: yarıda kalırsa eski hali durur).
+    // merge(old | null, rec) -> yazılacak kayıt.
+    replaceAll: (records, merge) =>
+      tx("readwrite", async (s) => {
+        const old = new Map((await req(s.getAll())).map((r) => [r.shortcode, r]));
+        s.clear();
+        for (const r of records) s.put(merge(old.get(r.shortcode) || null, r));
+        return records.length;
+      }),
     remove: (shortcodes) =>
       tx("readwrite", (s) => {
         for (const sc of shortcodes) s.delete(sc);
