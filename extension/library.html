@@ -38,7 +38,7 @@
   </header>
 
   <div class="layout">
-    <aside>
+    <aside id="side">
       <div class="seg" role="group" aria-label="Group by">
         <button type="button" data-mode="accounts">Accounts</button>
         <button type="button" data-mode="hashtags">Hashtags</button>
@@ -82,8 +82,15 @@
         <button id="selDone" class="ghost end" type="button">Done</button>
       </form>
       <div class="bar">
+        <button id="sideBtn" class="plain" type="button" aria-controls="side"></button>
         <div id="count" class="count"></div>
         <span id="notice" class="notice" role="status"></span>
+        <select id="view" aria-label="View">
+          <option value="large">View: Large</option>
+          <option value="medium" selected>View: Medium</option>
+          <option value="small">View: Small</option>
+          <option value="list">View: List</option>
+        </select>
         <button id="selectBtn" class="plain" type="button" title="Pick several posts and tag them together (Shift+click selects a range)">Select posts</button>
         <button id="removeUnsaved" class="danger" type="button" hidden></button>
       </div>

@@ -543,7 +543,13 @@ function card(it) {
   note.title = it.note || "Add a note";
   note.addEventListener("click", () => editNote(it.shortcode));
 
-  li.append(a, badges, del, note, tagRow(it));
+  // Sadece liste görünümünde görünür.
+  const date = document.createElement("span");
+  date.className = "date";
+  date.textContent = fmtDate(it.addedAt);
+  date.title = "Saved / added on";
+
+  li.append(a, badges, del, note, tagRow(it), date);
   return li;
 }
 
@@ -880,6 +886,30 @@ $("#importFile").addEventListener("change", (e) => {
   if (f) importInstagram(f);
 });
 
+// ---- Görünüm: kart boyutu / liste ve sol panel (seçim hatırlanır) ----
+const VIEWS = ["large", "medium", "small", "list"];
+function setView(v) {
+  const next = VIEWS.includes(v) ? v : "medium";
+  $("#view").value = next;
+  document.body.dataset.view = next;
+}
+function setSide(hidden) {
+  document.body.classList.toggle("noside", hidden);
+  const b = $("#sideBtn");
+  b.textContent = hidden ? "Show sidebar" : "Hide sidebar";
+  b.setAttribute("aria-expanded", String(!hidden));
+  updateArrows();
+}
+$("#view").addEventListener("change", (e) => {
+  setView(e.target.value);
+  chrome.storage.local.set({ libView: e.target.value });
+});
+$("#sideBtn").addEventListener("click", () => {
+  const hidden = !document.body.classList.contains("noside");
+  setSide(hidden);
+  chrome.storage.local.set({ libSideHidden: hidden });
+});
+
 let qTimer = 0;
 $("#q").addEventListener("input", () => {
   clearTimeout(qTimer);
@@ -905,7 +935,9 @@ chrome.storage.onChanged.addListener((ch, area) => {
   t = setTimeout(load, 200);
 });
 
-chrome.storage.local.get(["libSideMode", "libTags"]).then(({ libSideMode, libTags }) => {
+chrome.storage.local.get(["libSideMode", "libTags", "libView", "libSideHidden"]).then(({ libSideMode, libTags, libView, libSideHidden }) => {
+  setView(libView);
+  setSide(!!libSideHidden);
   if (libSideMode === "hashtags") mode = "hashtags";
   if (Array.isArray(libTags)) savedTags = libTags;
   load();
